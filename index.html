@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>前50成交额 15m 趋势回调狙击</title>
+<title>前50币种 15m SB结构狙击</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -37,12 +37,12 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 15m 趋势回调狙击 (右侧企稳)</h2>
+<h2>⚡ 15m SB结构狙击 (假突破反转)</h2>
 
-<button class="btn" id="btnRun" onclick="startScan()">🔍 扫描前50名最佳回调点</button>
+<button class="btn" id="btnRun" onclick="startScan()">🔍 扫描前50名SB结构</button>
 
 <div id="resultArea" class="card">
-  <div class="crown">👑 当前最佳顺势回调</div>
+  <div class="crown">👑 当前最佳SB结构</div>
   <div class="coin-head">
     <div class="coin-name" id="resCoin">--</div>
     <div class="coin-dir" id="resDir">--</div>
@@ -50,11 +50,11 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
   <div class="plan-grid">
     <div class="plan-item">
-      <div class="lbl">市价进场</div>
+      <div class="lbl">确认K进场</div>
       <div class="val entry" id="resEntry">--</div>
     </div>
     <div class="plan-item">
-      <div class="lbl">极窄防守</div>
+      <div class="lbl">结构点止损</div>
       <div class="val sl" id="resSL">--</div>
     </div>
     <div class="plan-item">
@@ -76,17 +76,6 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
 const PROXIES = ["", "https://api.codetabs.com/v1/proxy?quest=", "https://corsproxy.io/?"];
-
-function calcEMA(closes,period){
-  if(closes.length<period) return [];
-  const k=2/(period+1);
-  const ema=[];
-  let s=0;
-  for(let i=0;i<period;i++) s+=closes[i];
-  ema.push(s/period);
-  for(let i=period;i<closes.length;i++) ema.push(closes[i]*k+ema[ema.length-1]*(1-k));
-  return new Array(period-1).fill(NaN).concat(ema);
-}
 
 async function fetchOKX(path, retries=2){
   const targetUrl = 'https://www.okx.com' + path;
@@ -137,7 +126,7 @@ async function startScan() {
     });
     const top50 = usdtList.slice(0, 50);
 
-    btn.innerHTML = `<span class="sp"></span>扫描前50币种的 15m 回调点...`;
+    btn.innerHTML = `<span class="sp"></span>扫描前50币种的SB结构...`;
 
     let bestResult = null;
     let maxScore = -1;
@@ -153,66 +142,78 @@ async function startScan() {
       const { c, o, h, l } = kp;
       const n = c.length;
       
-      const curC = c[n-1], curO = o[n-1], curH = h[n-1], curL = l[n-1]; 
-      const prevC = c[n-2], prevO = o[n-2], prevH = h[n-2], prevL = l[n-2];
-      const prev2C = c[n-3], prev2O = o[n-3], prev2H = h[n-3], prev2L = l[n-3]; // 用于判断是否发生了回踩
+      // 取最近 15 根 K 线来找 SB 结构
+      const recentL = l.slice(-15);
+      const recentH = h.slice(-15);
+      const recentC = c.slice(-15);
+      const recentO = o.slice(-15);
 
-      const ema20 = calcEMA(c, 20)[n-1];
-      const swingHigh = Math.max(...h.slice(-20));
-      const swingLow = Math.min(...l.slice(-20));
-
-      let dir = null; 
-      let sl = 0, tp = 0, score = 0, reason = '';
-
-      // === 做多逻辑：大趋势向上 + 回踩EMA20 + 企稳收阳 ===
-      const isBullTrend = curC > ema20 && ema20 > calcEMA(c, 20)[n-5]; // EMA20 向上
+      // 寻找前面的波段低点1和高点1
+      // 简单算法：在当前K线之前，找最低的两个点
       
-      if (isBullTrend) {
-          // 回踩判定：前两根K线中，至少有一根的低点触及了 EMA20 附近
-          const touchedEma = (prevL <= prevO * 1.002 && prevL <= prevO * 1.005) || (prev2L <= prev2O * 1.002 && prev2L <= prev2O * 1.005);
-          // 这里简化一下，直接看前两根的最低点有没有下探到均线附近（相差不超过0.4%）
-          const nearEmaPrev = (Math.abs(prevL - ema20) / ema20 < 0.004) || (Math.abs(prev2L - ema20) / ema20 < 0.004);
+      // 1. 寻找做多结构 (SB底)
+      // 找过去 15 根的最低点，作为 "低1"
+      let min1 = Math.min(...recentL.slice(0, 10)); // 前 10 根的最低点
+      let idx1 = recentL.indexOf(min1);
+      
+      // "低2" 出现在后面几根里
+      let min2 = Math.min(...recentL.slice(idx1+1, -1)); // 低1之后的
+      let idx2 = recentL.indexOf(min2);
 
-          // 企稳确认：当前K线收阳，且最低点没有跌破EMA20
-          const isStable = curC > curO && curL >= ema20 * 0.998;
-
-          if (nearEmaPrev && isStable) {
-              dir = 'LONG';
-              sl = curL * 0.998; 
-              tp = swingHigh;
-              
+      // SB做多条件：低2 跌破了 低1 (假突破)，或者差不多平齐
+      // 且 低2 之后（当前K线）是一根实体大阳线，收盘价 > 开盘价
+      const curO = recentO[14], curC = recentC[14], curL = recentL[14], curH = recentH[14];
+      
+      if (min2 <= min1 * 1.002 && curC > curO) {
+          // 确认阳线：实体必须大于前一根 K 线的实体
+          const prevBody = Math.abs(recentC[13] - recentO[13]);
+          const curBody = Math.abs(curC - curO);
+          
+          if (curBody > prevBody * 1.2 && curC > recentH[13]) {
+              // 满足 SB 结构入场
+              const sl = Math.min(min1, min2) * 0.998;
               const risk = curC - sl;
-              const reward = tp - curC;
-              if (reward < risk * 2.0) tp = curC + risk * 2.0; 
+              const tp = curC + risk * 3; // 盈亏比 1:3
               
-              score = (Math.abs(tp - curC) / Math.abs(curC - sl));
-              reason = `15m EMA20 向上，前两根K线成功回踩均线支撑，当前收阳企稳。止损设在阳线底部，目标看前高。`;
+              if (risk > 0.002) {
+                  const score = 3; // 固定分数，符合形态即可
+                  if (score > maxScore) {
+                      maxScore = score;
+                      bestResult = {
+                          base, dir: 'LONG', entry: curC, sl, tp, rr: '3.0', 
+                          reason: `裸K SB结构：前期下跌趋势形成低1和低2（假跌破），当前大阳线吞没前一根K线。止损放在双底下方，盈亏比 1:3。`
+                      };
+                  }
+              }
           }
       }
-      // === 做空逻辑：大趋势向下 + 反抽EMA20 + 遇阻收阴 ===
-      else if (curC < ema20 && ema20 < calcEMA(c, 20)[n-5]) {
-          const nearEmaPrev = (Math.abs(prevH - ema20) / ema20 < 0.004) || (Math.abs(prev2H - ema20) / ema20 < 0.004);
-          const isStable = curC < curO && curH <= ema20 * 1.002;
 
-          if (nearEmaPrev && isStable) {
-              dir = 'SHORT';
-              sl = curH * 1.002;
-              tp = swingLow;
-              
+      // 2. 寻找做空结构 (SB顶)
+      let max1 = Math.max(...recentH.slice(0, 10));
+      let idxMax1 = recentH.indexOf(max1);
+      let max2 = Math.max(...recentH.slice(idxMax1+1, -1));
+      let idxMax2 = recentH.indexOf(max2);
+
+      if (max2 >= max1 * 0.998 && curC < curO) {
+          const prevBody = Math.abs(recentC[13] - recentO[13]);
+          const curBody = Math.abs(curC - curO);
+          
+          if (curBody > prevBody * 1.2 && curC < recentL[13]) {
+              const sl = Math.max(max1, max2) * 1.002;
               const risk = sl - curC;
-              const reward = curC - tp;
-              if (reward < risk * 2.0) tp = curC - risk * 2.0;
+              const tp = curC - risk * 3;
               
-              score = (Math.abs(tp - curC) / Math.abs(curC - sl));
-              reason = `15m EMA20 向下，前两根K线反抽均线受阻，当前收阴延续。止损设在阴线顶部，目标看前低。`;
+              if (risk > 0.002) {
+                  const score = 3;
+                  if (score > maxScore) {
+                      maxScore = score;
+                      bestResult = {
+                          base, dir: 'SHORT', entry: curC, sl, tp, rr: '3.0', 
+                          reason: `裸K SB结构：前期上涨趋势形成高1和高2（假突破），当前大阴线吞没前一根K线。止损放在双顶上方，盈亏比 1:3。`
+                      };
+                  }
+              }
           }
-      }
-
-      if (dir && score > maxScore) {
-          maxScore = score;
-          bestResult = {
-              base, dir, entry: curC, sl, tp, rr: score.toFixed(1), reason
-          };
       }
     });
 
@@ -232,14 +233,14 @@ async function startScan() {
         $('resReasons').innerHTML = bestResult.reason;
         $('resultArea').style.display = 'block';
     } else {
-        alert('当前前50币种中，暂无完美的“大趋势+回踩确认”形态，建议观望。');
+        alert('当前前50币种中，暂无完美的“SB双顶/双底结构”形态，建议耐心等待。');
     }
 
   } catch (e) {
     alert("网络请求失败，请刷新重试。");
   } finally {
     btn.disabled = false;
-    btn.innerHTML = '🔍 重新扫描最佳回调点';
+    btn.innerHTML = '🔍 重新扫描SB结构';
   }
 }
 </script>
