@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>前50币种 15m SB结构狙击</title>
+<title>10币种 15m 极致盈亏比狙击</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -23,7 +23,6 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .coin-name{font-size:28px;font-weight:900;color:#fff;}
 .coin-dir{font-size:15px;font-weight:700;padding:4px 12px;border-radius:8px;}
 .coin-dir.L{color:#3fb950;background:rgba(63,185,80,.15);border:1px solid #3fb950;}
-.coin-dir.S{color:#f85149;background:rgba(248,81,73,.15);border:1px solid #f85149;}
 
 .plan-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:15px;}
 .plan-item{background:#0d1117;padding:10px;border-radius:10px;border:1px solid #30363d;text-align:center;}
@@ -37,24 +36,24 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 15m SB结构狙击 (假突破反转)</h2>
+<h2>⚡ 10币种 15m 极致盈亏比</h2>
 
-<button class="btn" id="btnRun" onclick="startScan()">🔍 扫描前50名SB结构</button>
+<button class="btn" id="btnRun" onclick="startScan()">🔍 扫描最佳回踩共振点</button>
 
 <div id="resultArea" class="card">
-  <div class="crown">👑 当前最佳SB结构</div>
+  <div class="crown">👑 极致盈亏比推荐</div>
   <div class="coin-head">
     <div class="coin-name" id="resCoin">--</div>
-    <div class="coin-dir" id="resDir">--</div>
+    <div class="coin-dir L">做多 (Long)</div>
   </div>
 
   <div class="plan-grid">
     <div class="plan-item">
-      <div class="lbl">确认K进场</div>
+      <div class="lbl">市价进场</div>
       <div class="val entry" id="resEntry">--</div>
     </div>
     <div class="plan-item">
-      <div class="lbl">结构点止损</div>
+      <div class="lbl">极窄防守</div>
       <div class="val sl" id="resSL">--</div>
     </div>
     <div class="plan-item">
@@ -64,7 +63,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
   </div>
   
   <div style="text-align:center; font-size:15px; font-weight:bold; margin-bottom:15px;">
-    盈亏比：<span class="val rr" id="resRR">--</span>
+    极致盈亏比：<span class="val rr" id="resRR">--</span>
   </div>
 
   <div class="reason" id="resReasons">
@@ -76,6 +75,20 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
 const PROXIES = ["", "https://api.codetabs.com/v1/proxy?quest=", "https://corsproxy.io/?"];
+
+// 你的 10 个专属币种
+const MY_COINS = ['BTC', 'ETH', 'SOL', 'XRP', 'ZEC', 'NVDA', 'SKHYNIX', 'SNDK', 'SOXS', 'XAU'];
+
+function calcEMA(closes,period){
+  if(closes.length<period) return [];
+  const k=2/(period+1);
+  const ema=[];
+  let s=0;
+  for(let i=0;i<period;i++) s+=closes[i];
+  ema.push(s/period);
+  for(let i=period;i<closes.length;i++) ema.push(closes[i]*k+ema[ema.length-1]*(1-k));
+  return new Array(period-1).fill(NaN).concat(ema);
+}
 
 async function fetchOKX(path, retries=2){
   const targetUrl = 'https://www.okx.com' + path;
@@ -111,137 +124,99 @@ function parseK(d){
 async function startScan() {
   const btn = $('btnRun');
   btn.disabled = true;
-  btn.innerHTML = '<span class="sp"></span>获取成交额前50名...';
+  btn.innerHTML = '<span class="sp"></span>深度扫描 10 个专属币种...';
   $('resultArea').style.display = 'none';
 
-  try {
-    const tickerRes = await fetchOKX('/api/v5/market/tickers?instType=SWAP');
-    if (tickerRes.err) throw new Error("获取行情失败");
+  let bestResult = null;
+  let maxRR = -1;
 
-    const usdtList = tickerRes.data.filter(t => t.instId.endsWith('USDT-SWAP'));
-    usdtList.sort((a,b) => {
-        const volA = parseFloat(a.volCcy24h || 0) * parseFloat(a.last || 0);
-        const volB = parseFloat(b.volCcy24h || 0) * parseFloat(b.last || 0);
-        return volB - volA;
-    });
-    const top50 = usdtList.slice(0, 50);
+  const promises = MY_COINS.map(async (coin) => {
+    const instId = `${coin}-USDT-SWAP`;
+    
+    // 并发拉取日线、1H、15m 数据
+    const [r1d, r1h, r15m] = await Promise.all([
+      fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1D&limit=30`),
+      fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=50`),
+      fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`)
+    ]);
 
-    btn.innerHTML = `<span class="sp"></span>扫描前50币种的SB结构...`;
+    if (r1d.err || r1h.err || r15m.err) return;
 
-    let bestResult = null;
-    let maxScore = -1;
+    const k1d = parseK(r1d.data);
+    const k1h = parseK(r1h.data);
+    const k15m = parseK(r15m.data);
 
-    const promises = top50.map(async (item) => {
-      const instId = item.instId;
-      const base = instId.split('-')[0];
-      const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`);
-      
-      if (kr.err || !kr.data || kr.data.length < 30) return;
+    // === 1. 日线定大趋势 ===
+    const ema20_1d = calcEMA(k1d.c, 20);
+    const n1d = k1d.c.length;
+    // 连续 3 根日线收盘价都在 EMA20 之上
+    const isBull1D = k1d.c[n1d-1] > ema20_1d[n1d-1] && 
+                     k1d.c[n1d-2] > ema20_1d[n1d-2] && 
+                     k1d.c[n1d-3] > ema20_1d[n1d-3];
+    if (!isBull1D) return; // 日线如果不是绝对多头，直接淘汰
 
-      const kp = parseK(kr.data);
-      const { c, o, h, l } = kp;
-      const n = c.length;
-      
-      // 取最近 15 根 K 线来找 SB 结构
-      const recentL = l.slice(-15);
-      const recentH = h.slice(-15);
-      const recentC = c.slice(-15);
-      const recentO = o.slice(-15);
+    // === 2. 1小时等回踩 ===
+    const ema20_1h = calcEMA(k1h.c, 20);
+    const n1h = k1h.c.length;
+    const curC_1h = k1h.c[n1h-1];
+    const curEma20_1h = ema20_1h[n1h-1];
+    
+    // 1H 最新收线必须在均线之下（制造恐慌）
+    if (curC_1h >= curEma20_1h) return;
 
-      // 寻找前面的波段低点1和高点1
-      // 简单算法：在当前K线之前，找最低的两个点
-      
-      // 1. 寻找做多结构 (SB底)
-      // 找过去 15 根的最低点，作为 "低1"
-      let min1 = Math.min(...recentL.slice(0, 10)); // 前 10 根的最低点
-      let idx1 = recentL.indexOf(min1);
-      
-      // "低2" 出现在后面几根里
-      let min2 = Math.min(...recentL.slice(idx1+1, -1)); // 低1之后的
-      let idx2 = recentL.indexOf(min2);
+    // === 3. 15分钟扣扳机 ===
+    const n15 = k15m.c.length;
+    const curO_15 = k15m.o[n15-1], curC_15 = k15m.c[n15-1], curL_15 = k15m.l[n15-1];
+    const prevH_15 = k15m.h[n15-2]; // 前一根的高点
+    
+    // 15m 最新收线必须是阳线，且收盘价突破前一根K线的高点（右侧企稳）
+    if (curC_15 <= curO_15 || curC_15 <= prevH_15) return;
 
-      // SB做多条件：低2 跌破了 低1 (假突破)，或者差不多平齐
-      // 且 低2 之后（当前K线）是一根实体大阳线，收盘价 > 开盘价
-      const curO = recentO[14], curC = recentC[14], curL = recentL[14], curH = recentH[14];
-      
-      if (min2 <= min1 * 1.002 && curC > curO) {
-          // 确认阳线：实体必须大于前一根 K 线的实体
-          const prevBody = Math.abs(recentC[13] - recentO[13]);
-          const curBody = Math.abs(curC - curO);
-          
-          if (curBody > prevBody * 1.2 && curC > recentH[13]) {
-              // 满足 SB 结构入场
-              const sl = Math.min(min1, min2) * 0.998;
-              const risk = curC - sl;
-              const tp = curC + risk * 3; // 盈亏比 1:3
-              
-              if (risk > 0.002) {
-                  const score = 3; // 固定分数，符合形态即可
-                  if (score > maxScore) {
-                      maxScore = score;
-                      bestResult = {
-                          base, dir: 'LONG', entry: curC, sl, tp, rr: '3.0', 
-                          reason: `裸K SB结构：前期下跌趋势形成低1和低2（假跌破），当前大阳线吞没前一根K线。止损放在双底下方，盈亏比 1:3。`
-                      };
-                  }
-              }
-          }
-      }
+    // === 4. 极致盈亏比计算 ===
+    const entry = curC_15;
+    const sl = curL_15 * 0.998; // 极窄防守：15m阳线的最低点
+    const risk = entry - sl;
+    
+    // 止盈：看向前 20 根 15m K 线的最高点
+    const swingHigh = Math.max(...k15m.h.slice(-20));
+    let tp = swingHigh;
+    
+    // 如果前高太近，强制放大到 1:3
+    if (tp - entry < risk * 3) tp = entry + risk * 3;
+    
+    const rr = (tp - entry) / risk;
 
-      // 2. 寻找做空结构 (SB顶)
-      let max1 = Math.max(...recentH.slice(0, 10));
-      let idxMax1 = recentH.indexOf(max1);
-      let max2 = Math.max(...recentH.slice(idxMax1+1, -1));
-      let idxMax2 = recentH.indexOf(max2);
-
-      if (max2 >= max1 * 0.998 && curC < curO) {
-          const prevBody = Math.abs(recentC[13] - recentO[13]);
-          const curBody = Math.abs(curC - curO);
-          
-          if (curBody > prevBody * 1.2 && curC < recentL[13]) {
-              const sl = Math.max(max1, max2) * 1.002;
-              const risk = sl - curC;
-              const tp = curC - risk * 3;
-              
-              if (risk > 0.002) {
-                  const score = 3;
-                  if (score > maxScore) {
-                      maxScore = score;
-                      bestResult = {
-                          base, dir: 'SHORT', entry: curC, sl, tp, rr: '3.0', 
-                          reason: `裸K SB结构：前期上涨趋势形成高1和高2（假突破），当前大阴线吞没前一根K线。止损放在双顶上方，盈亏比 1:3。`
-                      };
-                  }
-              }
-          }
-      }
-    });
-
-    await Promise.all(promises);
-
-    if (bestResult) {
-        $('resCoin').innerText = bestResult.base;
-        const dirEl = $('resDir');
-        dirEl.innerText = bestResult.dir === 'LONG' ? '做多 (Long)' : '做空 (Short)';
-        dirEl.className = 'coin-dir ' + (bestResult.dir === 'LONG' ? 'L' : 'S');
-        
-        $('resEntry').innerText = px(bestResult.entry);
-        $('resSL').innerText = px(bestResult.sl);
-        $('resTP').innerText = px(bestResult.tp);
-        $('resRR').innerText = `1 : ${bestResult.rr}`;
-        
-        $('resReasons').innerHTML = bestResult.reason;
-        $('resultArea').style.display = 'block';
-    } else {
-        alert('当前前50币种中，暂无完美的“SB双顶/双底结构”形态，建议耐心等待。');
+    // 记录最优
+    if (rr > maxRR) {
+        maxRR = rr;
+        bestResult = {
+            coin, entry, sl, tp, rr: rr.toFixed(1)
+        };
     }
+  });
 
-  } catch (e) {
-    alert("网络请求失败，请刷新重试。");
-  } finally {
-    btn.disabled = false;
-    btn.innerHTML = '🔍 重新扫描SB结构';
+  await Promise.all(promises);
+
+  if (bestResult) {
+    $('resCoin').innerText = bestResult.coin;
+    $('resEntry').innerText = px(bestResult.entry);
+    $('resSL').innerText = px(bestResult.sl);
+    $('resTP').innerText = px(bestResult.tp);
+    $('resRR').innerText = `1 : ${bestResult.rr}`;
+    
+    $('resReasons').innerHTML = `
+      <b>日线大方向：</b> 连续 3 根收盘于 EMA20 之上，大趋势极强。<br>
+      <b>1小时回踩：</b> 价格已跌破 1H 均线，成功洗出恐慌盘。<br>
+      <b>15分钟扣扳机：</b> 收出强势大阳线，并突破了前一根K线的高点。右侧确认企稳。<br>
+      <b>执行策略：</b> 立即以 ${px(bestResult.entry)} 市价进场。止损放在 15m 阳线最低点下方（极窄），目标直接看向前高，吃足爆发利润。
+    `;
+    $('resultArea').style.display = 'block';
+  } else {
+    alert('当前这 10 个币中，暂无完美符合“日线多排+1H回踩+15m突破”的共振信号，请耐心等待。');
   }
+
+  btn.disabled = false;
+  btn.innerHTML = '🔍 重新扫描';
 }
 </script>
 </body>
