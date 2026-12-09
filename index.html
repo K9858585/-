@@ -1,46 +1,248 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>彩票胆码统计（娱乐版）</title>
-  <link rel="stylesheet" href="style.css" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>前50成交额 15m 裸K狙击</title>
+<style>
+*{box-sizing:border-box}
+body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
+h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex;justify-content:center;align-items:center;gap:8px}
+.btn{display:block;width:100%;padding:15px;margin-bottom:15px;border-radius:10px;border:none;font-size:16px;font-weight:700;cursor:pointer;transition:opacity 0.2s;background:#ff9f0a;color:#000;box-shadow:0 4px 15px rgba(255,159,10,0.3)}
+.btn:active{opacity:0.7}
+.btn:disabled{background:#30363d;color:#8b949e;box-shadow:none;cursor:not-allowed}
+.sp{display:inline-block;width:16px;height:16px;border:2px solid #30363d;border-top-color:#ff9f0a;border-radius:50%;animation:r .8s linear infinite;vertical-align:-3px;margin-right:8px}
+@keyframes r{to{transform:rotate(360deg)}}
+
+/* 结果卡片 */
+.card{background:#161b22;border:2px solid #ff9f0a;border-radius:14px;padding:20px;margin-bottom:15px;position:relative;box-shadow:0 0 25px rgba(255,159,10,0.15);animation:pop 0.4s ease-out;display:none;}
+@keyframes pop { 0%{transform:scale(0.95);opacity:0} 100%{transform:scale(1);opacity:1} }
+.crown{position:absolute;top:-14px;left:50%;transform:translateX(-50%);background:linear-gradient(90deg, #ff9f0a, #ffb347);color:#000;font-weight:800;font-size:13px;padding:4px 16px;border-radius:12px;box-shadow:0 4px 10px rgba(255,159,10,0.4);white-space:nowrap;}
+
+.coin-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:15px;margin-top:10px;border-bottom:1px dashed #30363d;padding-bottom:12px;}
+.coin-name{font-size:28px;font-weight:900;color:#fff;}
+.coin-dir{font-size:15px;font-weight:700;padding:4px 12px;border-radius:8px;}
+.coin-dir.L{color:#3fb950;background:rgba(63,185,80,.15);border:1px solid #3fb950;}
+.coin-dir.S{color:#f85149;background:rgba(248,81,73,.15);border:1px solid #f85149;}
+
+.plan-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:15px;}
+.plan-item{background:#0d1117;padding:10px;border-radius:10px;border:1px solid #30363d;text-align:center;}
+.plan-item .lbl{font-size:12px;color:#8b949e;margin-bottom:4px;}
+.plan-item .val{font-size:16px;font-weight:700;font-family:monospace;}
+.val.entry{color:#58a6ff}.val.sl{color:#f85149}.val.tp{color:#3fb950}.val.rr{color:#ff9f0a}
+
+.reason{background:#0d1117;padding:15px;border-radius:10px;border:1px solid #30363d;font-size:13px;line-height:1.6;color:#c9d1d9;}
+.reason b{color:#fff;}
+</style>
 </head>
 <body>
-  <main class="container">
-    <h1>彩票胆码统计（娱乐版）</h1>
-    <p class="warn">⚠️ 本工具仅做历史数据统计，彩票开奖随机，不构成投注建议。</p>
 
-    <section class="controls">
-      <label>
-        彩票类型：
-        <select id="type">
-          <option value="ssq">双色球</option>
-          <option value="dlt">大乐透</option>
-        </select>
-      </label>
-      <label>
-        参考期数：
-        <select id="count">
-          <option value="30">最近 30 期</option>
-          <option value="50" selected>最近 50 期</option>
-          <option value="100">最近 100 期</option>
-        </select>
-      </label>
-      <button id="run">开始统计</button>
-    </section>
+<h2>⚡ 前50成交额 15m 裸K狙击</h2>
 
-    <section id="status" class="status"></section>
+<button class="btn" id="btnRun" onclick="startScan()">🔍 扫描全市场最佳裸K形态</button>
 
-    <section id="result" class="result hidden">
-      <h2>统计结果</h2>
-      <div id="danma" class="danma"></div>
-      <h3>红球/前区出现频次</h3>
-      <div id="freq" class="freq"></div>
-      <h3>最近开奖（部分）</h3>
-      <div id="recent" class="recent"></div>
-    </section>
-  </main>
-  <script src="app.js"></script>
+<div id="resultArea" class="card">
+  <div class="crown">👑 当前最佳裸K入场</div>
+  <div class="coin-head">
+    <div class="coin-name" id="resCoin">--</div>
+    <div class="coin-dir" id="resDir">--</div>
+  </div>
+
+  <div class="plan-grid">
+    <div class="plan-item">
+      <div class="lbl">市价进场</div>
+      <div class="val entry" id="resEntry">--</div>
+    </div>
+    <div class="plan-item">
+      <div class="lbl">极窄防守</div>
+      <div class="val sl" id="resSL">--</div>
+    </div>
+    <div class="plan-item">
+      <div class="lbl">目标止盈</div>
+      <div class="val tp" id="resTP">--</div>
+    </div>
+  </div>
+  
+  <div style="text-align:center; font-size:15px; font-weight:bold; margin-bottom:15px;">
+    盈亏比：<span class="val rr" id="resRR">--</span>
+  </div>
+
+  <div class="reason" id="resReasons">
+    <!-- 分析文字 -->
+  </div>
+</div>
+
+<script>
+const $=i=>document.getElementById(i);
+const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
+const PROXIES = ["", "https://api.codetabs.com/v1/proxy?quest=", "https://corsproxy.io/?"];
+
+// 计算EMA
+function calcEMA(closes,period){
+  if(closes.length<period) return [];
+  const k=2/(period+1);
+  const ema=[];
+  let s=0;
+  for(let i=0;i<period;i++) s+=closes[i];
+  ema.push(s/period);
+  for(let i=period;i<closes.length;i++) ema.push(closes[i]*k+ema[ema.length-1]*(1-k));
+  return new Array(period-1).fill(NaN).concat(ema);
+}
+
+// 代理请求
+async function fetchOKX(path, retries=2){
+  const targetUrl = 'https://www.okx.com' + path;
+  for(let i=0; i<=retries; i++){
+    const proxy = PROXIES[i % PROXIES.length];
+    const fetchUrl = proxy ? proxy + encodeURIComponent(targetUrl) : targetUrl;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    try {
+        const res = await fetch(fetchUrl, { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (!res.ok) continue;
+        const j = await res.json();
+        if (j.code !== '0') return { err: j.msg };
+        return { data: j.data };
+    } catch (e) {
+        clearTimeout(timer);
+        if (i === retries) return { err: '网络失败' };
+    }
+  }
+}
+
+function parseK(d){
+  const o=[],h=[],l=[],c=[];
+  const closed=d.filter(x=>x[8]==='1').reverse();
+  for(const x of closed){
+    o.push(parseFloat(x[1]));h.push(parseFloat(x[2]));
+    l.push(parseFloat(x[3]));c.push(parseFloat(x[4]));
+  }
+  return{o,h,l,c};
+}
+
+async function startScan() {
+  const btn = $('btnRun');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="sp"></span>获取成交额前50名...';
+  $('resultArea').style.display = 'none';
+
+  try {
+    // 1. 获取全市场行情，按真实 USDT 成交额排序，取前 50
+    const tickerRes = await fetchOKX('/api/v5/market/tickers?instType=SWAP');
+    if (tickerRes.err) throw new Error("获取行情失败");
+
+    const usdtList = tickerRes.data.filter(t => t.instId.endsWith('USDT-SWAP'));
+    usdtList.sort((a,b) => {
+        const volA = parseFloat(a.volCcy24h || 0) * parseFloat(a.last || 0);
+        const volB = parseFloat(b.volCcy24h || 0) * parseFloat(b.last || 0);
+        return volB - volA;
+    });
+    const top50 = usdtList.slice(0, 50);
+
+    btn.innerHTML = `<span class="sp"></span>扫描前50币种的 15m 裸K...`;
+
+    let bestResult = null;
+    let maxScore = -1;
+    let done = 0;
+
+    // 2. 并发拉取 15m K 线
+    const promises = top50.map(async (item) => {
+      const instId = item.instId;
+      const base = instId.split('-')[0];
+      const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`);
+      done++;
+      
+      if (kr.err || !kr.data || kr.data.length < 30) return;
+
+      const kp = parseK(kr.data);
+      const { c, o, h, l } = kp;
+      const n = c.length;
+      
+      const curC = c[n-1], curO = o[n-1], curH = h[n-1], curL = l[n-1]; // 最新收盘线
+      const prevC = c[n-2], prevO = o[n-2], prevH = h[n-2], prevL = l[n-2]; // 前一根线
+      
+      const curBody = Math.abs(curC - curO);
+      let avgBody = 0;
+      for(let i=n-5; i<n-2; i++) avgBody += Math.abs(c[i] - o[i]);
+      avgBody = avgBody / 3;
+
+      const ema20 = calcEMA(c, 20)[n-1];
+      const swingHigh = Math.max(...h.slice(-20));
+      const swingLow = Math.min(...l.slice(-20));
+
+      let dir = null; // 'LONG' or 'SHORT'
+      let sl = 0, tp = 0, score = 0, reason = '';
+
+      // === 裸K做多逻辑 ===
+      // 价格在EMA20之上 + 当前实体大于前3根均实体 + 当前收阳 + 收盘价突破前高
+      if (curC > ema20 && curC > curO && curBody > avgBody * 1.2 && curC > prevH) {
+          dir = 'LONG';
+          sl = curL * 0.998;
+          tp = swingHigh;
+          
+          const risk = curC - sl;
+          const reward = tp - curC;
+          // 如果前高太近，强制放宽到 1:2
+          if (reward < risk * 2.0) tp = curC + risk * 2.0;
+          
+          const rr = (Math.abs(tp - curC) / Math.abs(curC - sl));
+          score = rr; // 盈亏比越高，得分越高
+          reason = `价格在EMA20之上，15m收出大阳线并吞没前高。止损设在阳线底部，目标看前高。`;
+      }
+      // === 裸K做空逻辑 ===
+      // 价格在EMA20之下 + 当前实体大于前3根均实体 + 当前收阴 + 收盘价跌破前低
+      else if (curC < ema20 && curC < curO && curBody > avgBody * 1.2 && curC < prevL) {
+          dir = 'SHORT';
+          sl = curH * 1.002;
+          tp = swingLow;
+          
+          const risk = sl - curC;
+          const reward = curC - tp;
+          if (reward < risk * 2.0) tp = curC - risk * 2.0;
+          
+          const rr = (Math.abs(tp - curC) / Math.abs(curC - sl));
+          score = rr;
+          reason = `价格在EMA20之下，15m收出大阴线并跌破前低。止损设在阴线顶部，目标看前低。`;
+      }
+
+      // 如果符合形态且当前分数（盈亏比）最高，则替换
+      if (dir && score > maxScore) {
+          maxScore = score;
+          bestResult = {
+              base, dir, entry: curC, sl, tp, rr: score.toFixed(1), reason
+          };
+      }
+    });
+
+    await Promise.all(promises);
+
+    // 3. 渲染结果
+    if (bestResult) {
+        $('resCoin').innerText = bestResult.base;
+        const dirEl = $('resDir');
+        dirEl.innerText = bestResult.dir === 'LONG' ? '做多 (Long)' : '做空 (Short)';
+        dirEl.className = 'coin-dir ' + (bestResult.dir === 'LONG' ? 'L' : 'S');
+        
+        $('resEntry').innerText = px(bestResult.entry);
+        $('resSL').innerText = px(bestResult.sl);
+        $('resTP').innerText = px(bestResult.tp);
+        $('resRR').innerText = `1 : ${bestResult.rr}`;
+        
+        $('resReasons').innerHTML = bestResult.reason;
+
+        $('resultArea').style.display = 'block';
+    } else {
+        alert('当前前50币种中，无符合“EMA20+裸K反包”的绝佳形态，建议观望。');
+    }
+
+  } catch (e) {
+    alert("网络请求失败，请刷新重试。");
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '🔍 重新扫描最佳裸K形态';
+  }
+}
+</script>
 </body>
 </html>
