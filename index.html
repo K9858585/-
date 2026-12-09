@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>10币种 1H定势+15m扣扳机</title>
+<title>11币种 4H定势+1H回调+15m扣扳机</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -37,9 +37,9 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 1H定势+15m扣扳机</h2>
+<h2>⚡ 4H定势+1H回调+15m扳机</h2>
 
-<button class="btn" id="btnRun" onclick="startScan()">🔍 扫描最优共振单</button>
+<button class="btn" id="btnRun" onclick="startScan()">🔍 扫描全市场最优单</button>
 
 <div id="resultArea" class="card">
   <div class="crown">👑 全市场最优共振点</div>
@@ -64,7 +64,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
   </div>
   
   <div style="text-align:center; font-size:15px; font-weight:bold; margin-bottom:15px;">
-    盈亏比：<span class="val rr" id="resRR">--</span>
+    极致盈亏比：<span class="val rr" id="resRR">--</span>
   </div>
 
   <div class="reason" id="resReasons">
@@ -77,8 +77,8 @@ const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
 const PROXIES = ["", "https://api.codetabs.com/v1/proxy?quest=", "https://corsproxy.io/?"];
 
-// 你的 10 个专属币种
-const MY_COINS = ['BTC', 'ETH', 'SOL', 'XRP', 'ZEC', 'NVDA', 'SKHYNIX', 'SNDK', 'SOXS', 'XAU'];
+// 你截图中的 11 个专属币种
+const MY_COINS = ['SOL', 'SOXL', 'SOXS', 'XAU', 'NVDA', 'SKHYNIX', 'SNDK', 'ETH', 'BTC', 'ZEC'];
 
 function calcEMA(closes,period){
   if(closes.length<period) return [];
@@ -97,7 +97,7 @@ async function fetchOKX(path, retries=2){
     const proxy = PROXIES[i % PROXIES.length];
     const fetchUrl = proxy ? proxy + encodeURIComponent(targetUrl) : targetUrl;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 6000);
+    const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
         const res = await fetch(fetchUrl, { signal: ctrl.signal });
         clearTimeout(timer);
@@ -128,99 +128,107 @@ async function startScan() {
   btn.innerHTML = '<span class="sp"></span>多周期深度扫描中...</span>';
   $('resultArea').style.display = 'none';
 
-  let bestResult = null;
-  let maxScore = -1;
+  let allCandidates = [];
 
   const promises = MY_COINS.map(async (coin) => {
     const instId = `${coin}-USDT-SWAP`;
     
-    const [r1h, r15m] = await Promise.all([
+    // 拉取 4H、1H、15m 数据
+    const [r4h, r1h, r15m] = await Promise.all([
+      fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=30`),
       fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=50`),
       fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`)
     ]);
 
-    if (r1h.err || r15m.err) return;
+    if (r4h.err || r1h.err || r15m.err) return;
 
+    const k4h = parseK(r4h.data);
     const k1h = parseK(r1h.data);
     const k15m = parseK(r15m.data);
 
-    // ============ 1H 定势与回踩 ============
+    const ema20_4h = calcEMA(k4h.c, 20);
+    const n4h = k4h.c.length;
     const ema20_1h = calcEMA(k1h.c, 20);
     const n1h = k1h.c.length;
+    
     const curC_1h = k1h.c[n1h-1];
     const curEma20_1h = ema20_1h[n1h-1];
-    const prevEma20_1h = ema20_1h[n1h-2];
 
-    // 1H 趋势判断
-    const is1hBull = ema20_1h > prevEma20_1h && curC_1h > curEma20_1h;
-    const is1hBear = ema20_1h < prevEma20_1h && curC_1h < curEma20_1h;
-
-    // 1H 回踩不破判断（看前两根有没有碰到均线并且收回）
-    let is1hPullback_L = false;
-    let is1hPullback_S = false;
-    if (is1hBull) {
-        is1hPullback_L = (k1h.l[n1h-2] <= curEma20_1h * 1.005 && curC_1h > curEma20_1h) || 
-                         (k1h.l[n1h-1] <= curEma20_1h * 1.005 && curC_1h > curEma20_1h);
-    }
-    if (is1hBear) {
-        is1hPullback_S = (k1h.h[n1h-2] >= curEma20_1h * 0.995 && curC_1h < curEma20_1h) || 
-                         (k1h.h[n1h-1] >= curEma20_1h * 0.995 && curC_1h < curEma20_1h);
-    }
-
-    // ============ 15m 扣扳机 ============
-    const ema20_15m = calcEMA(k15m.c, 20);
     const n15 = k15m.c.length;
-    const curC_15 = k15m.c[n15-1];
-    const curO_15 = k15m.o[n15-1];
-    const curL_15 = k15m.l[n15-1];
-    const curH_15 = k15m.h[n15-1];
+    const curO_15 = k15m.o[n15-1], curC_15 = k15m.c[n15-1], curL_15 = k15m.l[n15-1], curH_15 = k15m.h[n15-1];
+    const prevH_15 = k15m.h[n15-2], prevL_15 = k15m.l[n15-2];
 
-    // 15m 阳线反包 + 站稳 15m EMA20
-    const is15mLongEntry = curC_15 > curO_15 && curC_15 > k15m.h[n15-2] && curC_15 > ema20_15m[n15-1];
-    // 15m 阴线跌破 + 受压 15m EMA20
-    const is15mShortEntry = curC_15 < curO_15 && curC_15 < k15m.l[n15-2] && curC_15 < ema20_15m[n15-1];
+    // --- 1. 判定大趋势 (4H) ---
+    const isBull4H = k4h.c[n4h-1] > ema20_4h[n4h-1] && k4h.c[n4h-2] > ema20_4h[n4h-2] && k4h.c[n4h-3] > ema20_4h[n4h-3];
+    const isBear4H = k4h.c[n4h-1] < ema20_4h[n4h-1] && k4h.c[n4h-2] < ema20_4h[n4h-2] && k4h.c[n4h-3] < ema20_4h[n4h-3];
 
-    let dir = null;
+    // --- 2. 1H 回调情况 ---
+    const isPullback1H_L = curC_1h < curEma20_1h;
+    const isPullback1H_S = curC_1h > curEma20_1h;
+
+    // --- 3. 15m 确认K线 ---
+    const isConfirm15m_L = curC_15 > curO_15 && curC_15 > prevH_15;
+    const isConfirm15m_S = curC_15 < curO_15 && curC_15 < prevL_15;
+
     let score = 0;
-    let reason = '';
-    let entry = curC_15, sl = 0, tp = 0;
+    let dir = null;
+    let desc = '';
 
-    // 多头共振
-    if (is1hBull && is1hPullback_L && is15mLongEntry) {
+    // 评分逻辑：优先完美形态，其次部分形态
+    if (isBull4H) {
+        score += 40;
         dir = 'LONG';
-        sl = curL_15 * 0.998; // 极窄防守：15m最低点
-        const risk = entry - sl;
+    } else if (isBear4H) {
+        score += 40;
+        dir = 'SHORT';
+    } else {
+        // 保底机制：4H没有连续3根，看最新一根4H方向
+        if (k4h.c[n4h-1] > ema20_4h[n4h-1]) { score += 20; dir = 'LONG'; }
+        else { score += 20; dir = 'SHORT'; }
+    }
+
+    if (dir === 'LONG') {
+        if (isPullback1H_L) score += 30;
+        if (isConfirm15m_L) { score += 30; desc = '大方向偏多，1H跌破均线洗盘，15m阳线突破企稳。'; }
+        else desc = '大方向偏多，但15m尚未出现强势突破，可轻仓试多。';
+    } else {
+        if (isPullback1H_S) score += 30;
+        if (isConfirm15m_S) { score += 30; desc = '大方向偏空，1H反抽突破均线诱多，15m阴线破位。'; }
+        else desc = '大方向偏空，但15m尚未出现强势破位，可轻仓试空。';
+    }
+
+    // 计算盈亏比及点位
+    const entry = curC_15;
+    let sl, tp, risk, rr;
+
+    if (dir === 'LONG') {
+        sl = curL_15 * 0.998;
+        risk = entry - sl;
         const swingHigh = Math.max(...k15m.h.slice(-20));
         tp = swingHigh;
         if (tp - entry < risk * 2) tp = entry + risk * 2; // 保底 1:2
-        
-        const rr = (tp - entry) / risk;
-        score = rr + 10; // 基础分+盈亏比
-        reason = `1H级别 EMA20 向上，价格回踩 1H 均线未破，确认支撑。15m 级别收出强势阳线突破前高，扣动扳机。`;
-    }
-    // 空头共振
-    else if (is1hBear && is1hPullback_S && is15mShortEntry) {
-        dir = 'SHORT';
-        sl = curH_15 * 1.002; // 极窄防守：15m最高点
-        const risk = sl - entry;
+    } else {
+        sl = curH_15 * 1.002;
+        risk = sl - entry;
         const swingLow = Math.min(...k15m.l.slice(-20));
         tp = swingLow;
         if (entry - tp < risk * 2) tp = entry - risk * 2; // 保底 1:2
-        
-        const rr = (entry - tp) / risk;
-        score = rr + 10;
-        reason = `1H级别 EMA20 向下，价格反抽 1H 均线受阻，确认压制。15m 级别收出强势阴线跌破前低，扣动扳机。`;
     }
+    rr = Math.abs(tp - entry) / risk;
 
-    if (dir && score > maxScore) {
-        maxScore = score;
-        bestResult = { coin, dir, entry, sl, tp, rr: (score-10).toFixed(1), reason };
-    }
+    allCandidates.push({ coin, dir, score, desc, entry, sl, tp, rr });
   });
 
   await Promise.all(promises);
 
-  if (bestResult) {
+  // 对结果进行排序：先比基础分，再比盈亏比
+  allCandidates.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return b.rr - a.rr;
+  });
+
+  if (allCandidates.length > 0) {
+    const bestResult = allCandidates[0];
     $('resCoin').innerText = bestResult.coin;
     const dirEl = $('resDir');
     dirEl.innerText = bestResult.dir === 'LONG' ? '做多 (Long)' : '做空 (Short)';
@@ -229,16 +237,16 @@ async function startScan() {
     $('resEntry').innerText = px(bestResult.entry);
     $('resSL').innerText = px(bestResult.sl);
     $('resTP').innerText = px(bestResult.tp);
-    $('resRR').innerText = `1 : ${bestResult.rr}`;
+    $('resRR').innerText = `1 : ${bestResult.rr.toFixed(1)}`;
     
-    $('resReasons').innerHTML = bestResult.reason;
+    $('resReasons').innerHTML = `<b>形态匹配度：</b> ${bestResult.score} 分<br><b>共振逻辑：</b> ${bestResult.desc} <br><b>执行策略：</b> 极窄止损，盈亏比约 ${bestResult.rr.toFixed(1)} 倍。`;
     $('resultArea').style.display = 'block';
   } else {
-    alert('当前这 10 个币中，暂无完美符合“1H回踩+15m确认”的共振形态。请耐心等待。');
+    alert('网络请求失败，请检查网络或刷新重试。');
   }
 
   btn.disabled = false;
-  btn.innerHTML = '🔍 扫描最优共振单';
+  btn.innerHTML = '🔍 重新扫描最优单';
 }
 </script>
 </body>
