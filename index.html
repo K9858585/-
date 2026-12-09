@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>前50成交额 1H EMA120 突破狙击</title>
+<title>前30成交额 15m EMA30/120 金叉死叉狙击</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -37,12 +37,12 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 1H EMA120 突破狙击</h2>
+<h2>⚡ 15m EMA30/120 金叉死叉狙击</h2>
 
-<button class="btn" id="btnRun" onclick="startScan()">🔍 扫描前50名最佳突破点</button>
+<button class="btn" id="btnRun" onclick="startScan()">🔍 扫描前30名趋势起爆点</button>
 
 <div id="resultArea" class="card">
-  <div class="crown">👑 全市场最优突破</div>
+  <div class="crown">👑 15m 波段起爆点</div>
   <div class="coin-head">
     <div class="coin-name" id="resCoin">--</div>
     <div class="coin-dir" id="resDir">--</div>
@@ -122,11 +122,13 @@ function parseK(d){
 async function startScan() {
   const btn = $('btnRun');
   btn.disabled = true;
-  btn.innerHTML = '<span class="sp"></span>获取前50名并扫描 1H EMA120...';
+  btn.innerHTML = '<span class="sp"></span>获取前30名并计算 15m 均线...</span>';
   $('resultArea').style.display = 'none';
 
+  let allCandidates = [];
+
   try {
-    // 1. 获取成交额前 50
+    // 1. 获取成交额前 30
     const tickerRes = await fetchOKX('/api/v5/market/tickers?instType=SWAP');
     if (tickerRes.err) throw new Error("获取行情失败");
 
@@ -136,98 +138,110 @@ async function startScan() {
         const volB = parseFloat(b.volCcy24h || 0) * parseFloat(b.last || 0);
         return volB - volA;
     });
-    const top50 = usdtList.slice(0, 50);
+    const top30 = usdtList.slice(0, 30);
 
-    let bestResult = null;
-    let maxScore = -1;
-
-    // 2. 并发拉取 1H K 线
-    const promises = top50.map(async (item) => {
+    // 2. 并发拉取 15m 数据
+    const promises = top30.map(async (item) => {
       const instId = item.instId;
       const base = instId.split('-')[0];
-      const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=200`); // 拉取足够计算120均线的数据
       
-      if (kr.err || !kr.data || kr.data.length < 130) return;
+      // 拉取 200 根 15m K 线，足够算 EMA120
+      const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=200`); 
+      
+      if (kr.err || !kr.data || kr.data.length < 150) return;
 
       const kp = parseK(kr.data);
       const { c, o, h, l } = kp;
       const n = c.length;
       
-      const curC = c[n-1], curO = o[n-1], curH = h[n-1], curL = l[n-1]; 
-      const prevC = c[n-2], prevO = o[n-2];
+      const curC = c[n-1], curL = l[n-1], curH = h[n-1];
 
+      // 计算 EMA30 和 EMA120
+      const ema30_arr = calcEMA(c, 30);
       const ema120_arr = calcEMA(c, 120);
-      const curEma120 = ema120_arr[n-1];
-      const prevEma120 = ema120_arr[n-2];
+
+      // 当前和上一根的 EMA 值
+      const e30_cur = ema30_arr[n-1], e120_cur = ema120_arr[n-1];
+      const e30_prev = ema30_arr[n-2], e120_prev = ema120_arr[n-2];
+
+      let dir = null;
+      let score = 0;
+      let desc = '';
+
+      // 判断金叉/死叉状态
+      const justGolden = e30_prev < e120_prev && e30_cur > e120_cur; // 刚刚金叉
+      const justDead = e30_prev > e120_prev && e30_cur < e120_cur;   // 刚刚死叉
       
-      const swingHigh = Math.max(...h.slice(-50));
-      const swingLow = Math.min(...l.slice(-50));
+      // 即将金叉/死叉 (间距小于 0.2%，因为 15m 波动小)
+      const dist = Math.abs(e30_cur - e120_cur) / e120_cur;
+      const nearGolden = e30_cur < e120_cur && dist < 0.002;
+      const nearDead = e30_cur > e120_cur && dist < 0.002;
 
-      let dir = null; 
-      let sl = 0, tp = 0, score = 0, reason = '';
-
-      // === 1. 刚刚站上 EMA120 (做多) ===
-      // 前一根K线在均线下方，当前K线在均线上方
-      if (prevC < prevEma120 && curC > curEma120) {
-          dir = 'LONG';
-          sl = curL * 0.998; 
-          tp = swingHigh;
-          
-          const risk = curC - sl;
-          const reward = tp - curC;
-          if (reward < risk * 2.0) tp = curC + risk * 2.0; // 保底 1:2
-          
-          score = (Math.abs(tp - curC) / Math.abs(curC - sl));
-          reason = `价格刚刚突破并站上 1H EMA120 均线，中期趋势转多。止损设在当前K线最低点，目标看前高。`;
-      }
-      // === 2. 刚刚跌破 EMA120 (做空) ===
-      // 前一根K线在均线上方，当前K线在均线下方
-      else if (prevC > prevEma120 && curC < curEma120) {
-          dir = 'SHORT';
-          sl = curH * 1.002;
-          tp = swingLow;
-          
-          const risk = sl - curC;
-          const reward = curC - tp;
-          if (reward < risk * 2.0) tp = curC - risk * 2.0; // 保底 1:2
-          
-          score = (Math.abs(tp - curC) / Math.abs(curC - sl));
-          reason = `价格刚刚跌破 1H EMA120 均线，中期趋势转空。止损设在当前K线最高点，目标看前低。`;
+      if (justGolden) {
+          dir = 'LONG'; score = 100; desc = '15m EMA30 刚刚金叉 EMA120（波段级别反转多头）。';
+      } else if (nearGolden) {
+          dir = 'LONG'; score = 90; desc = '15m EMA30 即将金叉 EMA120（多头蓄势待发）。';
+      } else if (justDead) {
+          dir = 'SHORT'; score = 100; desc = '15m EMA30 刚刚死叉 EMA120（波段级别反转空头）。';
+      } else if (nearDead) {
+          dir = 'SHORT'; score = 90; desc = '15m EMA30 即将死叉 EMA120（空头蓄势待发）。';
       }
 
-      if (dir && score > maxScore) {
-          maxScore = score;
-          bestResult = {
-              base, dir, entry: curC, sl, tp, rr: score.toFixed(1), reason
-          };
+      if (dir) {
+          // 极窄防守
+          let sl = dir === 'LONG' ? curL * 0.998 : curH * 1.002;
+          const entry = curC;
+          const risk = Math.abs(entry - sl);
+          
+          // 大空间止盈 (看向前 50 根 15m K线)
+          let tp = 0;
+          if (dir === 'LONG') {
+              const swingHigh = Math.max(...h.slice(-50));
+              tp = swingHigh;
+              if (tp - entry < risk * 2) tp = entry + risk * 2;
+          } else {
+              const swingLow = Math.min(...l.slice(-50));
+              tp = swingLow;
+              if (entry - tp < risk * 2) tp = entry - risk * 2;
+          }
+          
+          const rr = Math.abs(tp - entry) / risk;
+
+          allCandidates.push({ base, dir, score, desc, entry, sl, tp, rr });
       }
     });
 
     await Promise.all(promises);
 
-    // 3. 渲染结果
-    if (bestResult) {
-        $('resCoin').innerText = bestResult.base;
-        const dirEl = $('resDir');
-        dirEl.innerText = bestResult.dir === 'LONG' ? '做多 (Long)' : '做空 (Short)';
-        dirEl.className = 'coin-dir ' + (bestResult.dir === 'LONG' ? 'L' : 'S');
-        
-        $('resEntry').innerText = px(bestResult.entry);
-        $('resSL').innerText = px(bestResult.sl);
-        $('resTP').innerText = px(bestResult.tp);
-        $('resRR').innerText = `1 : ${bestResult.rr}`;
-        
-        $('resReasons').innerHTML = bestResult.reason;
-        $('resultArea').style.display = 'block';
+    // 排序：优先刚金叉/死叉（100分），其次盈亏比大的
+    allCandidates.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return b.rr - a.rr;
+    });
+
+    if (allCandidates.length > 0) {
+      const bestResult = allCandidates[0];
+      $('resCoin').innerText = bestResult.base;
+      const dirEl = $('resDir');
+      dirEl.innerText = bestResult.dir === 'LONG' ? '做多 (Long)' : '做空 (Short)';
+      dirEl.className = 'coin-dir ' + (bestResult.dir === 'LONG' ? 'L' : 'S');
+      
+      $('resEntry').innerText = px(bestResult.entry);
+      $('resSL').innerText = px(bestResult.sl);
+      $('resTP').innerText = px(bestResult.tp);
+      $('resRR').innerText = `1 : ${bestResult.rr.toFixed(1)}`;
+      
+      $('resReasons').innerHTML = `<b>起爆形态：</b> ${bestResult.desc} <br><b>执行策略：</b> 极窄止损，盈亏比极高约 ${bestResult.rr.toFixed(1)} 倍。`;
+      $('resultArea').style.display = 'block';
     } else {
-        alert('当前前50币种中，暂无刚刚突破 1H EMA120 的形态，建议耐心等待。');
+      alert('当前前30币种中，暂无 15m EMA30/120 刚刚或即将交叉的形态，建议耐心等待。');
     }
 
   } catch (e) {
     alert("网络请求失败，请刷新重试。");
   } finally {
     btn.disabled = false;
-    btn.innerHTML = '🔍 重新扫描突破点';
+    btn.innerHTML = '🔍 重新扫描趋势起爆点';
   }
 }
 </script>
