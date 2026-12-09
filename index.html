@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>前50成交额 15m 裸K狙击</title>
+<title>前50成交额 15m 趋势回调狙击</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -37,12 +37,12 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 前50成交额 15m 裸K狙击</h2>
+<h2>⚡ 15m 趋势回调狙击 (右侧企稳)</h2>
 
-<button class="btn" id="btnRun" onclick="startScan()">🔍 扫描全市场最佳裸K形态</button>
+<button class="btn" id="btnRun" onclick="startScan()">🔍 扫描前50名最佳回调点</button>
 
 <div id="resultArea" class="card">
-  <div class="crown">👑 当前最佳裸K入场</div>
+  <div class="crown">👑 当前最佳顺势回调</div>
   <div class="coin-head">
     <div class="coin-name" id="resCoin">--</div>
     <div class="coin-dir" id="resDir">--</div>
@@ -77,7 +77,6 @@ const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
 const PROXIES = ["", "https://api.codetabs.com/v1/proxy?quest=", "https://corsproxy.io/?"];
 
-// 计算EMA
 function calcEMA(closes,period){
   if(closes.length<period) return [];
   const k=2/(period+1);
@@ -89,7 +88,6 @@ function calcEMA(closes,period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 代理请求
 async function fetchOKX(path, retries=2){
   const targetUrl = 'https://www.okx.com' + path;
   for(let i=0; i<=retries; i++){
@@ -128,7 +126,6 @@ async function startScan() {
   $('resultArea').style.display = 'none';
 
   try {
-    // 1. 获取全市场行情，按真实 USDT 成交额排序，取前 50
     const tickerRes = await fetchOKX('/api/v5/market/tickers?instType=SWAP');
     if (tickerRes.err) throw new Error("获取行情失败");
 
@@ -140,18 +137,15 @@ async function startScan() {
     });
     const top50 = usdtList.slice(0, 50);
 
-    btn.innerHTML = `<span class="sp"></span>扫描前50币种的 15m 裸K...`;
+    btn.innerHTML = `<span class="sp"></span>扫描前50币种的 15m 回调点...`;
 
     let bestResult = null;
     let maxScore = -1;
-    let done = 0;
 
-    // 2. 并发拉取 15m K 线
     const promises = top50.map(async (item) => {
       const instId = item.instId;
       const base = instId.split('-')[0];
       const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`);
-      done++;
       
       if (kr.err || !kr.data || kr.data.length < 30) return;
 
@@ -159,54 +153,61 @@ async function startScan() {
       const { c, o, h, l } = kp;
       const n = c.length;
       
-      const curC = c[n-1], curO = o[n-1], curH = h[n-1], curL = l[n-1]; // 最新收盘线
-      const prevC = c[n-2], prevO = o[n-2], prevH = h[n-2], prevL = l[n-2]; // 前一根线
-      
-      const curBody = Math.abs(curC - curO);
-      let avgBody = 0;
-      for(let i=n-5; i<n-2; i++) avgBody += Math.abs(c[i] - o[i]);
-      avgBody = avgBody / 3;
+      const curC = c[n-1], curO = o[n-1], curH = h[n-1], curL = l[n-1]; 
+      const prevC = c[n-2], prevO = o[n-2], prevH = h[n-2], prevL = l[n-2];
+      const prev2C = c[n-3], prev2O = o[n-3], prev2H = h[n-3], prev2L = l[n-3]; // 用于判断是否发生了回踩
 
       const ema20 = calcEMA(c, 20)[n-1];
       const swingHigh = Math.max(...h.slice(-20));
       const swingLow = Math.min(...l.slice(-20));
 
-      let dir = null; // 'LONG' or 'SHORT'
+      let dir = null; 
       let sl = 0, tp = 0, score = 0, reason = '';
 
-      // === 裸K做多逻辑 ===
-      // 价格在EMA20之上 + 当前实体大于前3根均实体 + 当前收阳 + 收盘价突破前高
-      if (curC > ema20 && curC > curO && curBody > avgBody * 1.2 && curC > prevH) {
-          dir = 'LONG';
-          sl = curL * 0.998;
-          tp = swingHigh;
-          
-          const risk = curC - sl;
-          const reward = tp - curC;
-          // 如果前高太近，强制放宽到 1:2
-          if (reward < risk * 2.0) tp = curC + risk * 2.0;
-          
-          const rr = (Math.abs(tp - curC) / Math.abs(curC - sl));
-          score = rr; // 盈亏比越高，得分越高
-          reason = `价格在EMA20之上，15m收出大阳线并吞没前高。止损设在阳线底部，目标看前高。`;
+      // === 做多逻辑：大趋势向上 + 回踩EMA20 + 企稳收阳 ===
+      const isBullTrend = curC > ema20 && ema20 > calcEMA(c, 20)[n-5]; // EMA20 向上
+      
+      if (isBullTrend) {
+          // 回踩判定：前两根K线中，至少有一根的低点触及了 EMA20 附近
+          const touchedEma = (prevL <= prevO * 1.002 && prevL <= prevO * 1.005) || (prev2L <= prev2O * 1.002 && prev2L <= prev2O * 1.005);
+          // 这里简化一下，直接看前两根的最低点有没有下探到均线附近（相差不超过0.4%）
+          const nearEmaPrev = (Math.abs(prevL - ema20) / ema20 < 0.004) || (Math.abs(prev2L - ema20) / ema20 < 0.004);
+
+          // 企稳确认：当前K线收阳，且最低点没有跌破EMA20
+          const isStable = curC > curO && curL >= ema20 * 0.998;
+
+          if (nearEmaPrev && isStable) {
+              dir = 'LONG';
+              sl = curL * 0.998; 
+              tp = swingHigh;
+              
+              const risk = curC - sl;
+              const reward = tp - curC;
+              if (reward < risk * 2.0) tp = curC + risk * 2.0; 
+              
+              score = (Math.abs(tp - curC) / Math.abs(curC - sl));
+              reason = `15m EMA20 向上，前两根K线成功回踩均线支撑，当前收阳企稳。止损设在阳线底部，目标看前高。`;
+          }
       }
-      // === 裸K做空逻辑 ===
-      // 价格在EMA20之下 + 当前实体大于前3根均实体 + 当前收阴 + 收盘价跌破前低
-      else if (curC < ema20 && curC < curO && curBody > avgBody * 1.2 && curC < prevL) {
-          dir = 'SHORT';
-          sl = curH * 1.002;
-          tp = swingLow;
-          
-          const risk = sl - curC;
-          const reward = curC - tp;
-          if (reward < risk * 2.0) tp = curC - risk * 2.0;
-          
-          const rr = (Math.abs(tp - curC) / Math.abs(curC - sl));
-          score = rr;
-          reason = `价格在EMA20之下，15m收出大阴线并跌破前低。止损设在阴线顶部，目标看前低。`;
+      // === 做空逻辑：大趋势向下 + 反抽EMA20 + 遇阻收阴 ===
+      else if (curC < ema20 && ema20 < calcEMA(c, 20)[n-5]) {
+          const nearEmaPrev = (Math.abs(prevH - ema20) / ema20 < 0.004) || (Math.abs(prev2H - ema20) / ema20 < 0.004);
+          const isStable = curC < curO && curH <= ema20 * 1.002;
+
+          if (nearEmaPrev && isStable) {
+              dir = 'SHORT';
+              sl = curH * 1.002;
+              tp = swingLow;
+              
+              const risk = sl - curC;
+              const reward = curC - tp;
+              if (reward < risk * 2.0) tp = curC - risk * 2.0;
+              
+              score = (Math.abs(tp - curC) / Math.abs(curC - sl));
+              reason = `15m EMA20 向下，前两根K线反抽均线受阻，当前收阴延续。止损设在阴线顶部，目标看前低。`;
+          }
       }
 
-      // 如果符合形态且当前分数（盈亏比）最高，则替换
       if (dir && score > maxScore) {
           maxScore = score;
           bestResult = {
@@ -217,7 +218,6 @@ async function startScan() {
 
     await Promise.all(promises);
 
-    // 3. 渲染结果
     if (bestResult) {
         $('resCoin').innerText = bestResult.base;
         const dirEl = $('resDir');
@@ -230,17 +230,16 @@ async function startScan() {
         $('resRR').innerText = `1 : ${bestResult.rr}`;
         
         $('resReasons').innerHTML = bestResult.reason;
-
         $('resultArea').style.display = 'block';
     } else {
-        alert('当前前50币种中，无符合“EMA20+裸K反包”的绝佳形态，建议观望。');
+        alert('当前前50币种中，暂无完美的“大趋势+回踩确认”形态，建议观望。');
     }
 
   } catch (e) {
     alert("网络请求失败，请刷新重试。");
   } finally {
     btn.disabled = false;
-    btn.innerHTML = '🔍 重新扫描最佳裸K形态';
+    btn.innerHTML = '🔍 重新扫描最佳回调点';
   }
 }
 </script>
