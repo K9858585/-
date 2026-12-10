@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H EMA60 过滤 + 15m 突破 (多空同做)</title>
+<title>4H EMA5顺势 + 15m EMA60突破</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -42,7 +42,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H顺势 + 15m 极窄突破 (双向)</h2>
+<h2>⚡ 4H EMA5顺势 + 15m突破</h2>
 
 <button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 15m 自动巡航</button>
 
@@ -152,7 +152,7 @@ async function startScan() {
   if(audioCtx.state === 'suspended') audioCtx.resume();
 
   const btn = $('btnRun');
-  btn.innerHTML = '<span class="sp"></span>前200池多空双向扫描中...</span>';
+  btn.innerHTML = '<span class="sp"></span>前200池顺势扫描中...</span>';
   $('resultArea').style.display = 'none';
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
@@ -187,9 +187,9 @@ async function startScan() {
     await asyncPool(10, top200, async (base) => {
       const instId = `${base}-USDT-SWAP`;
       
-      // 同时拉取 4H 和 15m 数据
+      // 拉取 4H 和 15m 数据
       const [r4h, r15m] = await Promise.all([
-        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=100`),
+        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=50`),
         fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=100`)
       ]);
       
@@ -202,15 +202,15 @@ async function startScan() {
       const k15m = parseK(r15m.data);
       const n4h = k4h.c.length;
       const n15 = k15m.c.length;
-      if (n4h < 80 || n15 < 80) return;
+      if (n4h < 20 || n15 < 80) return;
 
-      // === 1. 4H 大方向过滤 ===
-      const ema60_4h = calcEMA(k4h.c, 60);
+      // === 1. 4H 大方向过滤 (EMA5) ===
+      const ema5_4h = calcEMA(k4h.c, 5);
       const curC_4h = k4h.c[n4h-1];
-      const e60_4h = ema60_4h[n4h-1];
+      const e5_4h = ema5_4h[n4h-1];
 
-      const is4hBull = curC_4h > e60_4h;
-      const is4hBear = curC_4h < e60_4h;
+      const is4hBull = curC_4h > e5_4h;
+      const is4hBear = curC_4h < e5_4h;
 
       // === 2. 15m 刚刚连站两根 EMA60 ===
       const curC_15 = k15m.c[n15-1], curL_15 = k15m.l[n15-1], curH_15 = k15m.h[n15-1];
@@ -225,12 +225,13 @@ async function startScan() {
       const is15mJustAbove = curC_15 > e60_cur && prevC_15 > e60_prev;
       const is15mJustBelow = curC_15 < e60_cur && prevC_15 < e60_prev;
 
+      // 往前第 3 根必须还在下方（或上方），才算刚刚突破
       const isBreakoutLong = is15mJustAbove && prev3C_15 <= e60_prev3;
       const isBreakoutShort = is15mJustBelow && prev3C_15 >= e60_prev3;
 
       let dir = null, entry = curC_15, sl = 0, tp = 0, risk = 0;
 
-      // === 3. 多空共振判定 ===
+      // === 3. 共振判定 ===
       if (is4hBull && isBreakoutLong) {
           dir = 'LONG';
           sl = curL_15 * 0.998;
@@ -268,13 +269,13 @@ async function startScan() {
       $('resTP').innerText = px(bestResult.tp);
       $('resRR').innerText = `1 : ${bestResult.rr.toFixed(1)}`;
       
-      $('resReasons').innerHTML = `<b>趋势形态：</b> 4H顺势 + 15m 刚刚连续2根突破。极窄止损，盈亏比极高。`;
+      $('resReasons').innerHTML = `<b>趋势形态：</b> 4H 顺着 EMA5 方向，15m 刚刚连续2根突破 EMA60。极窄止损，盈亏比极高。`;
       $('resultArea').style.display = 'block';
 
       if (bestResult.base !== lastSignalCoin) {
           playAlert();
-          document.title = "🚨 发现多空双响炮！";
-          setTimeout(() => { document.title = "4H顺势 + 15m EMA60 突破"; }, 5000);
+          document.title = "🚨 发现顺势突破！";
+          setTimeout(() => { document.title = "4H EMA5顺势 + 15m EMA60突破"; }, 5000);
           lastSignalCoin = bestResult.base;
       }
     } else {
