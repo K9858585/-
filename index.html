@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>前50成交额 4H平均K线(HA)双击狙击</title>
+<title>1H HA定势 + 5m反包进场 (极速版)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -42,19 +42,19 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H 平均K线(HA) 双K动能</h2>
+<h2>⚡ 1H HA + 5m 极速反包</h2>
 
-<button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 4H 收线自动扫描</button>
+<button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 5m 自动巡航</button>
 
 <div class="progress-wrap" id="progressWrap">
     <div class="progress-bar" id="progressBar"></div>
 </div>
 <div class="timer-bar" id="timerBar">
-    距离下次 4H 收线扫描: <span id="countdown">--:--</span>
+    距离下次 5m 收线扫描: <span id="countdown">--:--</span>
 </div>
 
 <div id="resultArea" class="card">
-  <div class="crown">👑 HA双K起爆点</div>
+  <div class="crown">👑 极速共振进场</div>
   <div class="coin-head">
     <div class="coin-name" id="resCoin">--</div>
     <div class="coin-dir" id="resDir">--</div>
@@ -105,6 +105,36 @@ function playAlert(){
   osc.start(); osc.stop(audioCtx.currentTime + 0.5);
 }
 
+function calcEMA(closes,period){
+  if(closes.length<period) return [];
+  const k=2/(period+1);
+  const ema=[];
+  let s=0;
+  for(let i=0;i<period;i++) s+=closes[i];
+  ema.push(s/period);
+  for(let i=period;i<closes.length;i++) ema.push(closes[i]*k+ema[ema.length-1]*(1-k));
+  return new Array(period-1).fill(NaN).concat(ema);
+}
+
+// 转换为 HA 平均K线
+function convertToHA(o, h, l, c) {
+    const ha_o = [], ha_h = [], ha_l = [], ha_c = [];
+    for (let i = 0; i < c.length; i++) {
+        if (i === 0) {
+            ha_o.push((o[i] + c[i]) / 2);
+            ha_c.push((o[i] + h[i] + l[i] + c[i]) / 4);
+            ha_h.push(h[i]);
+            ha_l.push(l[i]);
+        } else {
+            ha_o.push((ha_o[i-1] + ha_c[i-1]) / 2);
+            ha_c.push((o[i] + h[i] + l[i] + c[i]) / 4);
+            ha_h.push(Math.max(h[i], ha_o[i], ha_c[i]));
+            ha_l.push(Math.min(l[i], ha_o[i], ha_c[i]));
+        }
+    }
+    return { o: ha_o, h: ha_h, l: ha_l, c: ha_c };
+}
+
 async function fetchOKX(path, retries=2){
   const targetUrl = 'https://www.okx.com' + path;
   for(let i=0; i<=retries; i++){
@@ -126,25 +156,6 @@ async function fetchOKX(path, retries=2){
   }
 }
 
-// 核心算法：将普通 K 线转换为 HA 平均 K 线
-function convertToHA(o, h, l, c) {
-    const ha_o = [], ha_h = [], ha_l = [], ha_c = [];
-    for (let i = 0; i < c.length; i++) {
-        if (i === 0) {
-            ha_o.push((o[i] + c[i]) / 2);
-            ha_c.push((o[i] + h[i] + l[i] + c[i]) / 4);
-            ha_h.push(h[i]);
-            ha_l.push(l[i]);
-        } else {
-            ha_o.push((ha_o[i-1] + ha_c[i-1]) / 2);
-            ha_c.push((o[i] + h[i] + l[i] + c[i]) / 4);
-            ha_h.push(Math.max(h[i], ha_o[i], ha_c[i]));
-            ha_l.push(Math.min(l[i], ha_o[i], ha_c[i]));
-        }
-    }
-    return { o: ha_o, h: ha_h, l: ha_l, c: ha_c };
-}
-
 function parseK(d){
   const o=[],h=[],l=[],c=[];
   const closed=d.filter(x=>x[8]==='1').reverse();
@@ -160,7 +171,7 @@ async function startScan() {
   if(audioCtx.state === 'suspended') audioCtx.resume();
 
   const btn = $('btnRun');
-  btn.innerHTML = '<span class="sp"></span>前50池 HA双K扫描中...</span>';
+  btn.innerHTML = '<span class="sp"></span>前30池极速共振扫描中...</span>';
   $('resultArea').style.display = 'none';
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
@@ -178,7 +189,7 @@ async function startScan() {
         const volB = parseFloat(b.volCcy24h || 0) * parseFloat(b.last || 0);
         return volB - volA;
     });
-    const top50 = usdtList.slice(0, 50).map(t => t.instId.split('-')[0]);
+    const top30 = usdtList.slice(0, 30).map(t => t.instId.split('-')[0]);
 
     const asyncPool = async (limit, array, iterFn) => {
         const ret = [], executing = new Set();
@@ -192,62 +203,88 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    await asyncPool(10, top50, async (base) => {
+    await asyncPool(10, top30, async (base) => {
       const instId = `${base}-USDT-SWAP`;
       
-      // 拉取足够的 4H 数据来计算 HA，并留出回看空间
-      const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=100`);
-      done++;
-      $('progressBar').style.width = `${Math.round((done/50)*100)}%`;
-
-      if (kr.err || !kr.data || kr.data.length < 80) return;
-
-      const kp = parseK(kr.data);
+      // 同时拉取 1H 和 5m 数据
+      const [r1h, r5m] = await Promise.all([
+        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=50`),
+        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=5m&limit=50`)
+      ]);
       
-      // 转换为 HA 平均K线
-      const ha = convertToHA(kp.o, kp.h, kp.l, kp.c);
-      const n = ha.c.length;
+      done++;
+      $('progressBar').style.width = `${Math.round((done/30)*100)}%`;
 
-      // 获取 HA 数组的最后三根
-      const curO = ha.o[n-1], curC = ha.c[n-1], curL = ha.l[n-1];
-      const prevO = ha.o[n-2], prevC = ha.c[n-2], prevL = ha.l[n-2];
-      const prev3O = ha.o[n-3], prev3C = ha.c[n-3];
+      if (r1h.err || r5m.err || !r1h.data || !r5m.data) return;
 
-      let dir = null;
-      let desc = '';
+      const k1h = parseK(r1h.data);
+      const k5m = parseK(r5m.data);
+      const n1h = k1h.c.length;
+      const n5 = k5m.c.length;
+      if (n1h < 20 || n5 < 20) return;
 
-      // HA 判色标准：HA收盘 > HA开盘 为阳线（多头）
-      const curGreen = curC > curO;
-      const prevGreen = prevC > prevO;
-      const prev3Green = prev3C > prev3O;
+      // === 1. 1H HA定势 ===
+      const ha1h = convertToHA(k1h.o, k1h.h, k1h.l, k1h.c);
+      
+      const cur1hGreen = ha1h.c[n1h-1] > ha1h.o[n1h-1];
+      const prev1hGreen = ha1h.c[n1h-2] > ha1h.o[n1h-2];
+      
+      const cur1hRed = ha1h.c[n1h-1] < ha1h.o[n1h-1];
+      const prev1hRed = ha1h.c[n1h-2] < ha1h.o[n1h-2];
 
-      const curRed = curC < curO;
-      const prevRed = prevC < prevO;
-      const prev3Red = prev3C < prev3O;
+      const ema5_1h = calcEMA(k1h.c, 5);
+      const e5_cur = ema5_1h[n1h-1];
+      const e5_prev = ema5_1h[n1h-2];
+      const is1hEma5Up = e5_cur > e5_prev;
+      const is1hEma5Down = e5_cur < e5_prev;
 
-      // 核心逻辑：最新两根同色，第三根必须是反色
-      if (curGreen && prevGreen && prev3Red) {
+      const is1hBull = cur1hGreen && prev1hGreen && is1hEma5Up;
+      const is1hBear = cur1hRed && prev1hRed && is1hEma5Down;
+
+      if (!is1hBull && !is1hBear) return; // 大方向不对，直接跳过
+
+      // === 2. 5m 连续阴转阳 / 连续阳转阴 ===
+      const c5 = k5m.c, o5 = k5m.o, h5 = k5m.h, l5 = k5m.l;
+
+      // 找 5m 的连续反向K线数量
+      let prevRedCount = 0; // 当前K线之前的连续阴线数
+      for(let i = n5 - 2; i >= 0; i--) {
+          if(c5[i] < o5[i]) prevRedCount++;
+          else break;
+      }
+
+      let prevGreenCount = 0; // 当前K线之前的连续阳线数
+      for(let i = n5 - 2; i >= 0; i--) {
+          if(c5[i] > o5[i]) prevGreenCount++;
+          else break;
+      }
+
+      const curGreen = c5[n5-1] > o5[n5-1];
+      const curRed = c5[n5-1] < o5[n5-1];
+
+      let dir = null, desc = '';
+
+      if (is1hBull && prevRedCount >= 1 && curGreen) {
           dir = 'LONG'; 
-          desc = '4H HA平均K线：刚刚收出连续两根阳线，且前一根为阴线（动能反转）。';
-      } else if (curRed && prevRed && prev3Green) {
+          desc = `1H HA连续阳线且EMA5向上，5m在连续 ${prevRedCount} 根阴线后，刚刚收出第一根阳线。`;
+      } else if (is1hBear && prevGreenCount >= 1 && curRed) {
           dir = 'SHORT';
-          desc = '4H HA平均K线：刚刚收出连续两根阴线，且前一根为阳线（砸盘初现）。';
+          desc = `1H HA连续阴线且EMA5向下，5m在连续 ${prevGreenCount} 根阳线后，刚刚收出第一根阴线。`;
       }
 
       if (dir) {
-          const entry = kp.c[n-1]; // 注意：进场价按真实K线收盘价，也就是欧易显示的现价
+          const entry = c5[n5-1];
           let sl = 0, tp = 0, risk = 0;
 
           if (dir === 'LONG') {
-              // 止损取真实 K 线的最低点或 HA K 线的最低点，取较近的
-              sl = Math.min(kp.l[n-1], kp.l[n-2]) * 0.998; 
+              sl = l5[n5-1] * 0.998; 
               risk = entry - sl;
-              tp = Math.max(...kp.h.slice(-50));
+              tp = Math.max(...h5.slice(-50));
               if (tp - entry < risk * 2) tp = entry + risk * 2;
           } else {
-              sl = Math.max(kp.h[n-1], kp.h[n-2]) * 1.002;
+              sl = h5[n5-1] * 1.002;
               risk = sl - entry;
-              tp = Math.min(...kp.l.slice(-50));
+              tp = Math.min(...l5.slice(-50));
               if (entry - tp < risk * 2) tp = entry - risk * 2;
           }
           
@@ -277,8 +314,8 @@ async function startScan() {
 
       if (bestResult.base !== lastSignalCoin) {
           playAlert();
-          document.title = "🚨 发现4H HA双K突破！";
-          setTimeout(() => { document.title = "4H 平均K线(HA) 双K动能"; }, 5000);
+          document.title = "🚨 发现1H+5m极速共振！";
+          setTimeout(() => { document.title = "1H HA定势 + 5m反包进场"; }, 5000);
           lastSignalCoin = bestResult.base;
       }
     } else {
@@ -289,7 +326,7 @@ async function startScan() {
     $('progressWrap').style.display = 'none';
     console.error(e);
   } finally {
-    btn.innerHTML = isRunning ? '🛑 停止自动巡航' : '⏱️ 开启 4H 收线自动扫描';
+    btn.innerHTML = isRunning ? '🛑 停止自动巡航' : '⏱️ 开启 5m 自动巡航';
   }
 }
 
@@ -304,8 +341,8 @@ function startAutoScan() {
   
   const scheduleNext = () => {
       const now = Date.now();
-      // 欧易 4H 收线时间 00:00, 04:00, 08:00... 对齐 4 小时 (+2秒)
-      nextScanTime = Math.ceil(now / (4 * 3600000)) * (4 * 3600000) + 2000; 
+      // 欧易 5m 收线对齐 (+2秒)
+      nextScanTime = Math.ceil(now / 300000) * 300000 + 2000; 
       startScan();
   };
 
@@ -314,10 +351,9 @@ function startAutoScan() {
   if (countdownTimer) clearInterval(countdownTimer);
   countdownTimer = setInterval(() => {
       const left = Math.max(0, nextScanTime - Date.now());
-      const h = Math.floor(left / 3600000);
-      const m = Math.floor((left % 3600000) / 60000);
+      const m = Math.floor(left / 60000);
       const s = Math.floor((left % 60000) / 1000);
-      $('countdown').innerText = `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+      $('countdown').innerText = `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
 
       if (left <= 0) {
           scheduleNext();
@@ -332,7 +368,7 @@ function toggleAuto() {
   if (isRunning) {
     isRunning = false;
     clearInterval(countdownTimer);
-    btn.innerText = '⏱️ 开启 4H 收线自动扫描';
+    btn.innerText = '⏱️ 开启 5m 自动巡航';
     btn.classList.remove('stop');
     timerBar.style.display = 'none';
   } else {
