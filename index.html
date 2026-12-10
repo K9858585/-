@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>前100成交额 15m金叉+1H确认 自动巡航</title>
+<title>前100池 15m金叉+1H双站稳 自动巡航</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -40,7 +40,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 前100池 15m金叉+1H确认</h2>
+<h2>⚡ 15m金叉 + 1H双站稳确认</h2>
 
 <button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 15m 自动巡航</button>
 
@@ -49,7 +49,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="resultArea" class="card">
-  <div class="crown">👑 双重确认共振点</div>
+  <div class="crown">👑 极致共振点 (过滤杂波)</div>
   <div class="coin-head">
     <div class="coin-name" id="resCoin">--</div>
     <div class="coin-dir" id="resDir">--</div>
@@ -163,10 +163,8 @@ async function startScan() {
         const volB = parseFloat(b.volCcy24h || 0) * parseFloat(b.last || 0);
         return volB - volA;
     });
-    // 扩大到前 100 名
     const top100 = usdtList.slice(0, 100).map(t => t.instId.split('-')[0]);
 
-    // 使用 asyncPool 控制并发，防止瞬间 100 个请求导致网络卡死
     const asyncPool = async (limit, array, iterFn) => {
         const ret = [], executing = new Set();
         for (const item of array) {
@@ -194,12 +192,22 @@ async function startScan() {
       
       const n15 = k15m.c.length;
       const n1h = k1h.c.length;
-      if (n15 < 150 || n1h < 30) return;
+      if (n15 < 150 || n1h < 35) return;
 
       const curC_15 = k15m.c[n15-1], curL_15 = k15m.l[n15-1], curH_15 = k15m.h[n15-1];
+      
+      // === 1H 双站稳判定 ===
+      const ema30_arr_1h = calcEMA(k1h.c, 30);
+      const e30_cur = ema30_arr_1h[n1h-1];
+      const e30_prev = ema30_arr_1h[n1h-2];
       const curC_1h = k1h.c[n1h-1];
+      const prevC_1h = k1h.c[n1h-2];
 
-      // 1. 15m 计算 EMA20 / EMA120
+      // 连续 2 根 K 线收盘价都在 EMA30 之上 / 之下
+      const is1hDoubleBull = prevC_1h > e30_prev && curC_1h > e30_cur;
+      const is1hDoubleBear = prevC_1h < e30_prev && curC_1h < e30_cur;
+
+      // === 15m 金叉判定 ===
       const ema20_arr = calcEMA(k15m.c, 20);
       const ema120_arr = calcEMA(k15m.c, 120);
       const e20_cur = ema20_arr[n15-1], e120_cur = ema120_arr[n15-1];
@@ -208,24 +216,20 @@ async function startScan() {
       const justGolden = e20_prev < e120_prev && e20_cur > e120_cur;
       const justDead = e20_prev > e120_prev && e20_cur < e120_cur;
       
-      // 即将形成的判定（差距在 0.2% 以内）
       const dist = Math.abs(e20_cur - e120_cur) / e120_cur;
       const nearGolden = e20_cur < e120_cur && dist < 0.002;
       const nearDead = e20_cur > e120_cur && dist < 0.002;
 
-      // 2. 1H 计算 EMA30
-      const ema30_1h = calcEMA(k1h.c, 30)[n1h-1];
-
       let dir = null, score = 0, desc = '';
 
-      // 3. 双重确认逻辑
-      if ((justGolden || nearGolden) && curC_1h > ema30_1h) {
+      // === 终极共振 ===
+      if ((justGolden || nearGolden) && is1hDoubleBull) {
           dir = 'LONG'; score = justGolden ? 100 : 90; 
-          desc = `15m ${justGolden ? '刚刚金叉' : '即将金叉'} + 1H 站稳 EMA30 之上（双重做多）。`;
+          desc = `15m ${justGolden ? '刚刚金叉' : '即将金叉'} + 1H连续2根站稳EMA30（双重做多）。`;
       } 
-      else if ((justDead || nearDead) && curC_1h < ema30_1h) {
+      else if ((justDead || nearDead) && is1hDoubleBear) {
           dir = 'SHORT'; score = justDead ? 100 : 90;
-          desc = `15m ${justDead ? '刚刚死叉' : '即将死叉'} + 1H 受压 EMA30 之下（双重做空）。`;
+          desc = `15m ${justDead ? '刚刚死叉' : '即将死叉'} + 1H连续2根跌破EMA30（双重做空）。`;
       }
 
       if (dir) {
@@ -270,8 +274,8 @@ async function startScan() {
 
       if (bestResult.base !== lastSignalCoin) {
           playAlert();
-          document.title = "🚨 发现前100池共振！";
-          setTimeout(() => { document.title = "前100成交额 15m金叉+1H确认"; }, 5000);
+          document.title = "🚨 发现前100池极致共振！";
+          setTimeout(() => { document.title = "前100池 15m金叉+1H双站稳"; }, 5000);
           lastSignalCoin = bestResult.base;
       }
     } else {
