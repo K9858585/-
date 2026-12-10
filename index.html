@@ -3,16 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>前30成交额 15m EMA30/120 金叉死叉狙击</title>
+<title>前30成交额 15m EMA20/120 自动巡航</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
 h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex;justify-content:center;align-items:center;gap:8px}
 .btn{display:block;width:100%;padding:15px;margin-bottom:15px;border-radius:10px;border:none;font-size:16px;font-weight:700;cursor:pointer;transition:opacity 0.2s;background:#ff9f0a;color:#000;box-shadow:0 4px 15px rgba(255,159,10,0.3)}
 .btn:active{opacity:0.7}
-.btn:disabled{background:#30363d;color:#8b949e;box-shadow:none;cursor:not-allowed}
+.btn.stop{background:#f85149;color:#fff}
 .sp{display:inline-block;width:16px;height:16px;border:2px solid #30363d;border-top-color:#ff9f0a;border-radius:50%;animation:r .8s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes r{to{transform:rotate(360deg)}}
+
+/* 倒计时栏 */
+.timer-bar { background: #1e2532; padding: 10px; border-radius: 8px; text-align: center; font-size: 14px; font-weight: bold; color: #ff9f0a; margin-bottom: 15px; display: none; border: 1px solid #30363d; }
 
 /* 结果卡片 */
 .card{background:#161b22;border:2px solid #ff9f0a;border-radius:14px;padding:20px;margin-bottom:15px;position:relative;box-shadow:0 0 25px rgba(255,159,10,0.15);animation:pop 0.4s ease-out;display:none;}
@@ -37,9 +40,13 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 15m EMA30/120 金叉死叉狙击</h2>
+<h2>⚡ 15m EMA20/120 自动巡航</h2>
 
-<button class="btn" id="btnRun" onclick="startScan()">🔍 扫描前30名趋势起爆点</button>
+<button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 15m 自动巡航</button>
+
+<div class="timer-bar" id="timerBar">
+    距离下次收线扫描: <span id="countdown">--:--</span>
+</div>
 
 <div id="resultArea" class="card">
   <div class="crown">👑 15m 波段起爆点</div>
@@ -77,6 +84,23 @@ const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
 const PROXIES = ["", "https://api.codetabs.com/v1/proxy?quest=", "https://corsproxy.io/?"];
 
+let isRunning = false;
+let scanTimer = null;
+let countdownTimer = null;
+let audioCtx = null;
+let lastSignalCoin = "";
+
+function playAlert(){
+  if(!audioCtx) return;
+  if(audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.type = 'sine'; osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+  gain.gain.setValueAtTime(1, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+  osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+}
+
 function calcEMA(closes,period){
   if(closes.length<period) return [];
   const k=2/(period+1);
@@ -111,6 +135,7 @@ async function fetchOKX(path, retries=2){
 
 function parseK(d){
   const o=[],h=[],l=[],c=[];
+  // 严格只拿已收盘的 K 线
   const closed=d.filter(x=>x[8]==='1').reverse();
   for(const x of closed){
     o.push(parseFloat(x[1]));h.push(parseFloat(x[2]));
@@ -120,17 +145,19 @@ function parseK(d){
 }
 
 async function startScan() {
-  const btn = $('btnRun');
-  btn.disabled = true;
-  btn.innerHTML = '<span class="sp"></span>获取前30名并计算 15m 均线...</span>';
-  $('resultArea').style.display = 'none';
+  if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if(audioCtx.state === 'suspended') audioCtx.resume();
 
+  const btn = $('btnRun');
+  const originalText = btn.innerHTML;
+  btn.innerHTML = '<span class="sp"></span>15m 深度扫描中...';
+  
+  $('resultArea').style.display = 'none';
   let allCandidates = [];
 
   try {
-    // 1. 获取成交额前 30
     const tickerRes = await fetchOKX('/api/v5/market/tickers?instType=SWAP');
-    if (tickerRes.err) throw new Error("获取行情失败");
+    if (tickerRes.err) throw new Error("行情获取失败");
 
     const usdtList = tickerRes.data.filter(t => t.instId.endsWith('USDT-SWAP'));
     usdtList.sort((a,b) => {
@@ -140,14 +167,11 @@ async function startScan() {
     });
     const top30 = usdtList.slice(0, 30);
 
-    // 2. 并发拉取 15m 数据
     const promises = top30.map(async (item) => {
       const instId = item.instId;
       const base = instId.split('-')[0];
       
-      // 拉取 200 根 15m K 线，足够算 EMA120
       const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=200`); 
-      
       if (kr.err || !kr.data || kr.data.length < 150) return;
 
       const kp = parseK(kr.data);
@@ -156,44 +180,33 @@ async function startScan() {
       
       const curC = c[n-1], curL = l[n-1], curH = h[n-1];
 
-      // 计算 EMA30 和 EMA120
-      const ema30_arr = calcEMA(c, 30);
+      // 计算 EMA20 和 EMA120
+      const ema20_arr = calcEMA(c, 20);
       const ema120_arr = calcEMA(c, 120);
 
-      // 当前和上一根的 EMA 值
-      const e30_cur = ema30_arr[n-1], e120_cur = ema120_arr[n-1];
-      const e30_prev = ema30_arr[n-2], e120_prev = ema120_arr[n-2];
+      const e20_cur = ema20_arr[n-1], e120_cur = ema120_arr[n-1];
+      const e20_prev = ema20_arr[n-2], e120_prev = ema120_arr[n-2];
 
-      let dir = null;
-      let score = 0;
-      let desc = '';
+      let dir = null, score = 0, desc = '';
 
-      // 判断金叉/死叉状态
-      const justGolden = e30_prev < e120_prev && e30_cur > e120_cur; // 刚刚金叉
-      const justDead = e30_prev > e120_prev && e30_cur < e120_cur;   // 刚刚死叉
+      // 判断金叉死叉
+      const justGolden = e20_prev < e120_prev && e20_cur > e120_cur;
+      const justDead = e20_prev > e120_prev && e20_cur < e120_cur;
       
-      // 即将金叉/死叉 (间距小于 0.2%，因为 15m 波动小)
-      const dist = Math.abs(e30_cur - e120_cur) / e120_cur;
-      const nearGolden = e30_cur < e120_cur && dist < 0.002;
-      const nearDead = e30_cur > e120_cur && dist < 0.002;
+      const dist = Math.abs(e20_cur - e120_cur) / e120_cur;
+      const nearGolden = e20_cur < e120_cur && dist < 0.002;
+      const nearDead = e20_cur > e120_cur && dist < 0.002;
 
-      if (justGolden) {
-          dir = 'LONG'; score = 100; desc = '15m EMA30 刚刚金叉 EMA120（波段级别反转多头）。';
-      } else if (nearGolden) {
-          dir = 'LONG'; score = 90; desc = '15m EMA30 即将金叉 EMA120（多头蓄势待发）。';
-      } else if (justDead) {
-          dir = 'SHORT'; score = 100; desc = '15m EMA30 刚刚死叉 EMA120（波段级别反转空头）。';
-      } else if (nearDead) {
-          dir = 'SHORT'; score = 90; desc = '15m EMA30 即将死叉 EMA120（空头蓄势待发）。';
-      }
+      if (justGolden) { dir = 'LONG'; score = 100; desc = '15m EMA20 刚刚金叉 EMA120（起爆点）。'; }
+      else if (nearGolden) { dir = 'LONG'; score = 90; desc = '15m EMA20 即将金叉 EMA120（蓄势待发）。'; }
+      else if (justDead) { dir = 'SHORT'; score = 100; desc = '15m EMA20 刚刚死叉 EMA120（砸盘点）。'; }
+      else if (nearDead) { dir = 'SHORT'; score = 90; desc = '15m EMA20 即将死叉 EMA120（空头酝酿）。'; }
 
       if (dir) {
-          // 极窄防守
           let sl = dir === 'LONG' ? curL * 0.998 : curH * 1.002;
           const entry = curC;
           const risk = Math.abs(entry - sl);
           
-          // 大空间止盈 (看向前 50 根 15m K线)
           let tp = 0;
           if (dir === 'LONG') {
               const swingHigh = Math.max(...h.slice(-50));
@@ -204,16 +217,13 @@ async function startScan() {
               tp = swingLow;
               if (entry - tp < risk * 2) tp = entry - risk * 2;
           }
-          
           const rr = Math.abs(tp - entry) / risk;
-
           allCandidates.push({ base, dir, score, desc, entry, sl, tp, rr });
       }
     });
 
     await Promise.all(promises);
 
-    // 排序：优先刚金叉/死叉（100分），其次盈亏比大的
     allCandidates.sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
         return b.rr - a.rr;
@@ -231,17 +241,72 @@ async function startScan() {
       $('resTP').innerText = px(bestResult.tp);
       $('resRR').innerText = `1 : ${bestResult.rr.toFixed(1)}`;
       
-      $('resReasons').innerHTML = `<b>起爆形态：</b> ${bestResult.desc} <br><b>执行策略：</b> 极窄止损，盈亏比极高约 ${bestResult.rr.toFixed(1)} 倍。`;
+      $('resReasons').innerHTML = `<b>起爆形态：</b> ${bestResult.desc} <br><b>执行策略：</b> 极窄止损，盈亏比约 ${bestResult.rr.toFixed(1)} 倍。`;
       $('resultArea').style.display = 'block';
+
+      // 如果是新币触发，则响铃
+      if (bestResult.base !== lastSignalCoin) {
+          playAlert();
+          document.title = "🚨 发现新起爆点！";
+          setTimeout(() => { document.title = "前30成交额 15m EMA20/120 自动巡航"; }, 5000);
+          lastSignalCoin = bestResult.base;
+      }
     } else {
-      alert('当前前30币种中，暂无 15m EMA30/120 刚刚或即将交叉的形态，建议耐心等待。');
+      $('resultArea').style.display = 'none';
     }
 
   } catch (e) {
-    alert("网络请求失败，请刷新重试。");
+    console.error(e);
   } finally {
-    btn.disabled = false;
-    btn.innerHTML = '🔍 重新扫描趋势起爆点';
+    btn.innerHTML = originalText;
+  }
+}
+
+let nextScanTime = 0;
+function startAutoScan() {
+  const btn = $('btnRun');
+  const timerBar = $('timerBar');
+  isRunning = true;
+  btn.innerText = '🛑 停止自动巡航';
+  btn.classList.add('stop');
+  timerBar.style.display = 'block';
+  
+  const scheduleNext = () => {
+      const now = Date.now();
+      // 对齐 15 分钟收线 (+2秒)
+      nextScanTime = Math.ceil(now / 900000) * 900000 + 2000; 
+      startScan();
+  };
+
+  scheduleNext();
+
+  if (countdownTimer) clearInterval(countdownTimer);
+  countdownTimer = setInterval(() => {
+      const left = Math.max(0, nextScanTime - Date.now());
+      const m = Math.floor(left / 60000);
+      const s = Math.floor((left % 60000) / 1000);
+      $('countdown').innerText = `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+
+      if (left <= 0) {
+          scheduleNext();
+      }
+  }, 1000);
+}
+
+function toggleAuto() {
+  const btn = $('btnRun');
+  const timerBar = $('timerBar');
+  
+  if (isRunning) {
+    isRunning = false;
+    clearInterval(countdownTimer);
+    btn.innerText = '⏱️ 开启 15m 自动巡航';
+    btn.classList.remove('stop');
+    timerBar.style.display = 'none';
+  } else {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    startAutoScan();
   }
 }
 </script>
