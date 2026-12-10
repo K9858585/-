@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>前100池 1H发散 (专属代理极速版)</title>
+<title>200池 1H完美发散 + 15m回踩进场</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 100池 1H发散 (专属代理极速版)</h2>
+<h2>⚡ 200池 1H发散 + 15m回踩</h2>
 
 <button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 15m 自动巡航</button>
 
@@ -63,7 +63,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 最强多头 (做多)</div>
+  <div class="crown L">🟢 最强多头 (回踩做多)</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -80,7 +80,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 最强空头 (做空)</div>
+  <div class="crown S">🔴 最强空头 (回抽做空)</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -100,9 +100,8 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
 
-// ================= 填上你刚刚申请的专属 Key =================
+// 你的专属 Key
 const MY_CORSPROXY_KEY = "acbe697c"; 
-// =========================================================
 
 let isRunning = false;
 let countdownTimer = null;
@@ -130,22 +129,14 @@ function calcEMA(closes,period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 针对专属代理全新重写的请求函数
 async function fetchOKX(path){
   const targetUrl = 'https://www.okx.com' + path;
-  
-  // 第一优先：使用你专属的 corsproxy.io 通道
   const url1 = `https://corsproxy.io/?key=${MY_CORSPROXY_KEY}&url=${encodeURIComponent(targetUrl)}`;
-  
-  // 如果专属通道挂了，备用公共通道（碰运气）
-  const fallbackUrls = [
-      url1,
-      "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(targetUrl)
-  ];
+  const fallbackUrls = [ url1, "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(targetUrl) ];
 
   for(let fetchUrl of fallbackUrls){
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8000); // 8秒超时
+    const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
         const res = await fetch(fetchUrl, { signal: ctrl.signal });
         clearTimeout(timer);
@@ -157,7 +148,7 @@ async function fetchOKX(path){
         clearTimeout(timer);
     }
   }
-  return { err: '全部请求失败' };
+  return { err: '网络超时' };
 }
 
 function parseK(d){
@@ -175,7 +166,7 @@ async function startScan() {
   if(audioCtx.state === 'suspended') audioCtx.resume();
 
   const btn = $('btnRun');
-  btn.innerHTML = '<span class="sp"></span>专属通道极速扫描中...</span>';
+  btn.innerHTML = '<span class="sp"></span>200池完美发散扫描中...</span>';
   $('cardLong').style.display = 'none';
   $('cardShort').style.display = 'none';
   $('errorBox').style.display = 'none';
@@ -197,7 +188,7 @@ async function startScan() {
         const volB = parseFloat(b.volCcy24h || 0) * parseFloat(b.last || 0);
         return volB - volA;
     });
-    const top100 = usdtList.slice(0, 100).map(t => t.instId.split('-')[0]);
+    const top200 = usdtList.slice(0, 200).map(t => t.instId.split('-')[0]);
 
     const asyncPool = async (limit, array, iterFn) => {
         const ret = [], executing = new Set();
@@ -211,8 +202,7 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    // 专属通道并发数放宽到 10（相对安全）
-    await asyncPool(10, top100, async (base) => {
+    await asyncPool(12, top200, async (base) => {
       const instId = `${base}-USDT-SWAP`;
       
       const [r1h, r15m] = await Promise.all([
@@ -221,7 +211,7 @@ async function startScan() {
       ]);
       
       done++;
-      $('progressBar').style.width = `${Math.round((done/100)*100)}%`;
+      $('progressBar').style.width = `${Math.round((done/200)*100)}%`;
 
       if (r1h.err || r15m.err || !r1h.data || !r15m.data) {
           failCount++;
@@ -234,41 +224,78 @@ async function startScan() {
       const n15 = k15m.c.length;
       if (n1h < 150 || n15 < 20) return;
 
+      // === 1. 1H 完美发散判定 ===
       const ema21 = calcEMA(k1h.c, 21);
       const ema55 = calcEMA(k1h.c, 55);
       const ema144 = calcEMA(k1h.c, 144);
 
-      const e21_cur = ema21[n1h-1], e55_cur = ema55[n1h-1], e144_cur = ema144[n1h-1];
+      const e21 = ema21[n1h-1], e55 = ema55[n1h-1], e144 = ema144[n1h-1];
       const e21_prev = ema21[n1h-2], e55_prev = ema55[n1h-2], e144_prev = ema144[n1h-2];
 
-      const isPerfectBull = e21_cur > e55_cur && e55_cur > e144_cur && e21_cur > e21_prev && e55_cur > e55_prev && e144_cur > e144_prev;
-      const isPerfectBear = e21_cur < e55_cur && e55_cur < e144_cur && e21_cur < e21_prev && e55_cur < e55_prev && e144_cur < e144_prev;
+      // 趋势向上/向下
+      const upTrend = e21 > e21_prev && e55 > e55_prev && e144 > e144_prev;
+      const downTrend = e21 < e21_prev && e55 < e55_prev && e144 < e144_prev;
 
+      // 完美发散（距离拉开，不粘合）
+      const spread1 = (e21 - e55) / e55;
+      const spread2 = (e55 - e144) / e144;
+      
+      const isPerfectBull = e21 > e55 && e55 > e144 && upTrend && Math.abs(spread1) > 0.0015 && Math.abs(spread2) > 0.002;
+      const isPerfectBear = e21 < e55 && e55 < e144 && downTrend && Math.abs(spread1) > 0.0015 && Math.abs(spread2) > 0.002;
+
+      if (!isPerfectBull && !isPerfectBear) return;
+
+      // === 2. 15m 回踩确认 ===
       const curC = k15m.c[n15-1], curO = k15m.o[n15-1];
       const curH = k15m.h[n15-1], curL = k15m.l[n15-1];
-      const entry = curC;
+      const curEma21_15m = calcEMA(k15m.c, 21)[n15-1];
 
-      if (isPerfectBull && curC > curO) {
-          const sl = curL * 0.998;
-          const risk = entry - sl;
-          let tp = Math.max(...k15m.h.slice(-50));
-          if (tp - entry < risk * 2) tp = entry + risk * 2;
-          const rr = (tp - entry) / risk;
-          longCandidates.push({ base, entry, sl, tp, rr, desc: '【完美发散】1H 完美多头排列，15m 收阳进场。' });
-      } 
-      else if (isPerfectBear && curC < curO) {
-          const sl = curH * 1.002;
-          const risk = sl - entry;
-          let tp = Math.min(...k15m.l.slice(-50));
-          if (entry - tp < risk * 2) tp = entry - risk * 2;
-          const rr = (entry - tp) / risk;
-          shortCandidates.push({ base, entry, sl, tp, rr, desc: '【完美发散】1H 完美空头排列，15m 收阴进场。' });
+      let dir = null, desc = '';
+
+      if (isPerfectBull) {
+          // 做多：必须是阴线，且最低点下探过 15m EMA21 附近（回踩确认），且收盘依然在均线上方
+          if (curC < curO && curL <= curEma21_15m * 1.002 && curC > curEma21_15m) {
+              dir = 'LONG';
+              desc = '1H 完美多头发散。15m 回踩 EMA21 获得支撑，收阴线（洗盘结束）。';
+          }
+      } else if (isPerfectBear) {
+          // 做空：必须是阳线，且最高点上探过 15m EMA21 附近（反抽确认），且收盘依然在均线下方
+          if (curC > curO && curH >= curEma21_15m * 0.998 && curC < curEma21_15m) {
+              dir = 'SHORT';
+              desc = '1H 完美空头发散。15m 反抽 EMA21 受阻，收阳线（诱多结束）。';
+          }
+      }
+
+      if (dir) {
+          const entry = curC;
+          let sl = 0, tp = 0, risk = 0;
+
+          if (dir === 'LONG') {
+              sl = curL * 0.998;
+              risk = entry - sl;
+              // 止盈看向 1H 级别的前高
+              tp = Math.max(...k1h.h.slice(-50));
+              if (tp - entry < risk * 2.5) tp = entry + risk * 2.5; 
+          } else {
+              sl = curH * 1.002;
+              risk = sl - entry;
+              // 止盈看向 1H 级别的前低
+              tp = Math.min(...k1h.l.slice(-50));
+              if (entry - tp < risk * 2.5) tp = entry - risk * 2.5;
+          }
+          
+          const rr = Math.abs(tp - entry) / risk;
+          if (rr > 2.0) { // 盈亏比必须大于 1:2
+              const cand = { base, entry, sl, tp, rr, desc };
+              if (dir === 'LONG') longCandidates.push(cand);
+              else shortCandidates.push(cand);
+          }
       }
     });
 
     $('progressWrap').style.display = 'none';
 
-    if (failCount >= 80) {
+    if (failCount >= 150) {
         $('errorBox').style.display = 'block';
         return;
     }
@@ -276,49 +303,48 @@ async function startScan() {
     // 渲染多头
     if (longCandidates.length > 0) {
         longCandidates.sort((a, b) => b.rr - a.rr);
-        const bestLong = longCandidates[0];
+        const best = longCandidates[0];
         $('cardLong').style.display = 'block';
-        $('longCoin').innerText = bestLong.base;
-        $('longEntry').innerText = px(bestLong.entry);
-        $('longSL').innerText = px(bestLong.sl);
-        $('longTP').innerText = px(bestLong.tp);
-        $('longRR').innerText = `1 : ${bestLong.rr.toFixed(1)}`;
-        $('longReasons').innerHTML = `<b>形态解析：</b> ${bestLong.desc} <br><b>执行策略：</b> 极窄止损。`;
+        $('longCoin').innerText = best.base;
+        $('longEntry').innerText = px(best.entry);
+        $('longSL').innerText = px(best.sl);
+        $('longTP').innerText = px(best.tp);
+        $('longRR').innerText = `1 : ${best.rr.toFixed(1)}`;
+        $('longReasons').innerHTML = `<b>形态解析：</b> ${best.desc} <br><b>执行策略：</b> 极窄止损，盈亏比极高。`;
     } else {
         $('cardLong').style.display = 'block';
-        $('longCoin').innerText = "严格形态无";
-        $('longReasons').innerHTML = `<b style="color:#ff9f0a;">暂无完美排列的顺势做多标的。</b>`;
+        $('longCoin').innerText = "暂无";
+        $('longReasons').innerHTML = `<b style="color:#ff9f0a;">当前前200池中，暂无完美发散的顺势做多回踩点。</b>`;
         $('longEntry').innerText = "--"; $('longSL').innerText = "--"; $('longTP').innerText = "--"; $('longRR').innerText = "--";
     }
 
     // 渲染空头
     if (shortCandidates.length > 0) {
         shortCandidates.sort((a, b) => b.rr - a.rr);
-        const bestShort = shortCandidates[0];
+        const best = shortCandidates[0];
         $('cardShort').style.display = 'block';
-        $('shortCoin').innerText = bestShort.base;
-        $('shortEntry').innerText = px(bestShort.entry);
-        $('shortSL').innerText = px(bestShort.sl);
-        $('shortTP').innerText = px(bestShort.tp);
-        $('shortRR').innerText = `1 : ${bestShort.rr.toFixed(1)}`;
-        $('shortReasons').innerHTML = `<b>形态解析：</b> ${bestShort.desc} <br><b>执行策略：</b> 极窄止损。`;
+        $('shortCoin').innerText = best.base;
+        $('shortEntry').innerText = px(best.entry);
+        $('shortSL').innerText = px(best.sl);
+        $('shortTP').innerText = px(best.tp);
+        $('shortRR').innerText = `1 : ${best.rr.toFixed(1)}`;
+        $('shortReasons').innerHTML = `<b>形态解析：</b> ${best.desc} <br><b>执行策略：</b> 极窄止损，盈亏比极高。`;
     } else {
         $('cardShort').style.display = 'block';
-        $('shortCoin').innerText = "严格形态无";
-        $('shortReasons').innerHTML = `<b style="color:#ff9f0a;">暂无完美排列的顺势做空标的。</b>`;
+        $('shortCoin').innerText = "暂无";
+        $('shortReasons').innerHTML = `<b style="color:#ff9f0a;">当前前200池中，暂无完美发散的顺势做空反抽点。</b>`;
         $('shortEntry').innerText = "--"; $('shortSL').innerText = "--"; $('shortTP').innerText = "--"; $('shortRR').innerText = "--";
     }
 
     if (longCandidates.length > 0 || shortCandidates.length > 0) {
         playAlert();
-        document.title = "🚨 发现双向共振！";
-        setTimeout(() => { document.title = "前100池 1H发散双向强制狙击"; }, 5000);
+        document.title = "🚨 发现回踩进场点！";
+        setTimeout(() => { document.title = "200池 1H发散 + 15m回踩"; }, 5000);
     }
 
   } catch (e) {
     $('progressWrap').style.display = 'none';
     $('errorBox').style.display = 'block';
-    console.error(e);
   } finally {
     btn.innerHTML = isRunning ? '🛑 停止自动巡航' : '⏱️ 开启 15m 自动巡航';
   }
