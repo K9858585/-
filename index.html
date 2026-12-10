@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>固定50池 5m 突破 EMA120 (极速版)</title>
+<title>50固定池 5m 突破 EMA120 (极限提速版)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -16,12 +16,12 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 /* 进度条 */
 .progress-wrap { background: #30363d; border-radius: 10px; height: 6px; margin-bottom: 10px; overflow: hidden; display: none; }
-.progress-bar { height: 100%; width: 0%; background: #3fb950; transition: width 0.2s; }
+.progress-bar { height: 100%; width: 0%; background: #3fb950; transition: width 0.1s; }
 .timer-bar { background: #1e2532; padding: 10px; border-radius: 8px; text-align: center; font-size: 14px; font-weight: bold; color: #ff9f0a; margin-bottom: 15px; display: none; border: 1px solid #30363d; }
 .error-box { background: rgba(248,81,73,.15); border: 1px solid #f85149; color: #f85149; padding: 15px; border-radius: 10px; text-align: center; font-weight: bold; margin-bottom: 15px; display: none; }
 
 /* 结果卡片 */
-.card{background:#161b22;border:2px solid #30363d;border-radius:14px;padding:20px;margin-bottom:15px;position:relative;box-shadow:0 0 25px rgba(255,159,10,0.15);animation:pop 0.4s ease-out;display:none;}
+.card{background:#161b22;border:2px solid #30363d;border-radius:14px;padding:20px;margin-bottom:15px;position:relative;box-shadow:0 0 25px rgba(255,159,10,0.15);animation:pop 0.3s ease-out;display:none;}
 .card.L{border-color:#3fb950;}
 .card.S{border-color:#f85149;}
 @keyframes pop { 0%{transform:scale(0.95);opacity:0} 100%{transform:scale(1);opacity:1} }
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 50固定池 5m EMA120 突破</h2>
+<h2>⚡ 50池 5m EMA120 (极限并发)</h2>
 
 <button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 5m 自动巡航</button>
 
@@ -137,7 +137,7 @@ function calcEMA(closes,period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 纯直连欧易，速度极快
+// 纯直连欧易
 async function fetchOKX(path){
   const targetUrl = 'https://www.okx.com' + path;
   const ctrl = new AbortController();
@@ -170,7 +170,7 @@ async function startScan() {
   if(audioCtx.state === 'suspended') audioCtx.resume();
 
   const btn = $('btnRun');
-  btn.innerHTML = '<span class="sp"></span>极速扫描 50 币种中...</span>';
+  btn.innerHTML = '<span class="sp"></span>瞬间并发扫描中 (极速)...</span>';
   $('cardLong').style.display = 'none';
   $('cardShort').style.display = 'none';
   $('errorBox').style.display = 'none';
@@ -183,17 +183,17 @@ async function startScan() {
   let failCount = 0;
 
   try {
-    for (let base of MY_COINS) {
+    // 【核心提速改造】：放弃排队，改用 Promise.all 并发轰炸
+    const promises = MY_COINS.map(async (base) => {
         const instId = `${base}-USDT-SWAP`;
         
-        // 只拉取 5m 数据
         const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=5m&limit=150`);
         done++;
         $('progressBar').style.width = `${Math.round((done/MY_COINS.length)*100)}%`;
 
         if (kr.err || !kr.data || kr.data.length < 130) {
             failCount++;
-            continue;
+            return;
         }
 
         const kp = parseK(kr.data);
@@ -237,7 +237,10 @@ async function startScan() {
                 shortCandidates.push({ base, entry, sl, tp, risk, desc });
             }
         }
-    }
+    });
+
+    // 等待所有并发请求瞬间完成
+    await Promise.all(promises);
 
     $('progressWrap').style.display = 'none';
 
