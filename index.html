@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>50固定池 5m 突破 EMA120 (极限提速版)</title>
+<title>5m刚突破 + 15m连续3根站稳 (双共振)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 50池 5m EMA120 (极限并发)</h2>
+<h2>⚡ 5m突破 + 15m连续3根站稳</h2>
 
 <button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 5m 自动巡航</button>
 
@@ -64,7 +64,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <!-- 多头 -->
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 刚刚突破 (做多)</div>
+  <div class="crown L">🟢 双周期共振 (做多)</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -82,7 +82,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <!-- 空头 -->
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 刚刚跌破 (做空)</div>
+  <div class="crown S">🔴 双周期共振 (做空)</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -102,7 +102,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
 
-// 你截图中的 50 个币种写死
+// 你截图中的 50 个币种
 const MY_COINS = [
     "BTC", "ETH", "SOXL", "ZEC", "SNDK", "SOL", "NVDA", "XAU", "EDEN", "MU", 
     "XRP", "SOXS", "HYPE", "DOGE", "ANT", "STRK", "XAG", "SKHYNIX", "SPCX", "PEPE",
@@ -170,7 +170,7 @@ async function startScan() {
   if(audioCtx.state === 'suspended') audioCtx.resume();
 
   const btn = $('btnRun');
-  btn.innerHTML = '<span class="sp"></span>瞬间并发扫描中 (极速)...</span>';
+  btn.innerHTML = '<span class="sp"></span>双周期并发扫描中...</span>';
   $('cardLong').style.display = 'none';
   $('cardShort').style.display = 'none';
   $('errorBox').style.display = 'none';
@@ -183,55 +183,76 @@ async function startScan() {
   let failCount = 0;
 
   try {
-    // 【核心提速改造】：放弃排队，改用 Promise.all 并发轰炸
+    // 极限并发
     const promises = MY_COINS.map(async (base) => {
         const instId = `${base}-USDT-SWAP`;
         
-        const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=5m&limit=150`);
+        const [kr5, kr15] = await Promise.all([
+            fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=5m&limit=150`),
+            fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=150`)
+        ]);
+
         done++;
         $('progressBar').style.width = `${Math.round((done/MY_COINS.length)*100)}%`;
 
-        if (kr.err || !kr.data || kr.data.length < 130) {
+        if (kr5.err || kr15.err || !kr5.data || !kr15.data || kr5.data.length < 130 || kr15.data.length < 130) {
             failCount++;
             return;
         }
 
-        const kp = parseK(kr.data);
-        const { c } = kp;
-        const n = c.length;
+        const k5 = parseK(kr5.data);
+        const k15 = parseK(kr15.data);
+        const n5 = k5.c.length;
+        const n15 = k15.c.length;
 
-        const ema120 = calcEMA(c, 120);
-        const e120_cur = ema120[n-1];
-        const e120_prev = ema120[n-2];
+        // === 15m 趋势过滤 (连续3根站稳) ===
+        const ema120_15 = calcEMA(k15.c, 120);
+        
+        // 过去 3 根的收盘价和对应的均线值
+        const c1_15 = k15.c[n15-1], e1_15 = ema120_15[n15-1];
+        const c2_15 = k15.c[n15-2], e2_15 = ema120_15[n15-2];
+        const c3_15 = k15.c[n15-3], e3_15 = ema120_15[n15-3];
 
-        const curC = c[n-1], prevC = c[n-2];
-        const curL = kp.l[n-1], curH = kp.h[n-1];
+        // 连续 3 根收盘在均线上方
+        const is15mBull = (c1_15 > e1_15) && (c2_15 > e2_15) && (c3_15 > e3_15);
+        // 连续 3 根收盘在均线下方
+        const is15mBear = (c1_15 < e1_15) && (c2_15 < e2_15) && (c3_15 < e3_15);
+
+        if (!is15mBull && !is15mBear) return; // 15m 不合格直接淘汰
+
+        // === 5m 刚刚突破 ===
+        const ema120_5 = calcEMA(k5.c, 120);
+        const e120_5_cur = ema120_5[n5-1];
+        const e120_5_prev = ema120_5[n5-2];
+
+        const curC5 = k5.c[n5-1], prevC5 = k5.c[n5-2];
+        const curL5 = k5.l[n5-1], curH5 = k5.h[n5-1];
 
         let dir = null;
         let desc = '';
 
-        // 刚刚站上（上一根在均线下，这一根在均线上）
-        if (prevC < e120_prev && curC > e120_cur) {
+        // 多周期共振做多
+        if (is15mBull && prevC5 < e120_5_prev && curC5 > e120_5_cur) {
             dir = 'LONG';
-            desc = `5m K线刚刚突破 EMA120 均线（${px(e120_cur)}），右侧确认做多。`;
+            desc = `15m 已连续3根站稳 EMA120，5m 刚刚突破，大方向保护下进场做多。`;
         }
-        // 刚刚跌破（上一根在均线上，这一根在均线下）
-        else if (prevC > e120_prev && curC < e120_cur) {
+        // 多周期共振做空
+        else if (is15mBear && prevC5 > e120_5_prev && curC5 < e120_5_cur) {
             dir = 'SHORT';
-            desc = `5m K线刚刚跌破 EMA120 均线（${px(e120_cur)}），右侧确认做空。`;
+            desc = `15m 已连续3根跌破 EMA120，5m 刚刚砸盘破位，大方向保护下进场做空。`;
         }
 
         if (dir) {
-            const entry = curC;
+            const entry = curC5;
             let sl = 0, tp = 0, risk = 0;
 
             if (dir === 'LONG') {
-                sl = curL * 0.998;
+                sl = curL5 * 0.998;
                 risk = entry - sl;
-                tp = entry + risk * 2; // 1:2 盈亏比
+                tp = entry + risk * 2; 
                 longCandidates.push({ base, entry, sl, tp, risk, desc });
             } else {
-                sl = curH * 1.002;
+                sl = curH5 * 1.002;
                 risk = sl - entry;
                 tp = entry - risk * 2;
                 shortCandidates.push({ base, entry, sl, tp, risk, desc });
@@ -239,7 +260,6 @@ async function startScan() {
         }
     });
 
-    // 等待所有并发请求瞬间完成
     await Promise.all(promises);
 
     $('progressWrap').style.display = 'none';
@@ -249,7 +269,7 @@ async function startScan() {
         return;
     }
 
-    // 渲染
+    // 渲染多头
     if (longCandidates.length > 0) {
         $('cardLong').style.display = 'block';
         const best = longCandidates[0];
@@ -258,15 +278,16 @@ async function startScan() {
         $('longSL').innerText = px(best.sl);
         $('longTP').innerText = px(best.tp);
         $('longRR').innerText = `1 : 2.0`;
-        $('longReasons').innerHTML = `<b>形态解析：</b> ${best.desc}`;
+        $('longReasons').innerHTML = `<b>双周期解析：</b> ${best.desc}`;
         playAlert();
     } else {
         $('cardLong').style.display = 'block';
         $('longCoin').innerText = "暂无";
-        $('longReasons').innerHTML = "当前固定池中暂无刚刚突破 EMA120 的做多信号。";
+        $('longReasons').innerHTML = "固定池中暂无 15m 保护下的 5m 突破信号。";
         $('longEntry').innerText = "--"; $('longSL').innerText = "--"; $('longTP').innerText = "--"; $('longRR').innerText = "--";
     }
 
+    // 渲染空头
     if (shortCandidates.length > 0) {
         $('cardShort').style.display = 'block';
         const best = shortCandidates[0];
@@ -275,12 +296,12 @@ async function startScan() {
         $('shortSL').innerText = px(best.sl);
         $('shortTP').innerText = px(best.tp);
         $('shortRR').innerText = `1 : 2.0`;
-        $('shortReasons').innerHTML = `<b>形态解析：</b> ${best.desc}`;
+        $('shortReasons').innerHTML = `<b>双周期解析：</b> ${best.desc}`;
         playAlert();
     } else {
         $('cardShort').style.display = 'block';
         $('shortCoin').innerText = "暂无";
-        $('shortReasons').innerHTML = "当前固定池中暂无刚刚跌破 EMA120 的做空信号。";
+        $('shortReasons').innerHTML = "固定池中暂无 15m 保护下的 5m 破位信号。";
         $('shortEntry').innerText = "--"; $('shortSL').innerText = "--"; $('shortTP').innerText = "--"; $('shortRR').innerText = "--";
     }
 
