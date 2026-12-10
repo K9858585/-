@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>前200池 1H发散双向强制狙击</title>
+<title>前200池 1H发散双向狙击 (强制出单)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -46,7 +46,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 200池 1H发散 (双向强制)</h2>
+<h2>⚡ 200池 1H发散 (兜底版)</h2>
 
 <button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 15m 自动巡航</button>
 
@@ -213,7 +213,6 @@ async function startScan() {
       const n15 = k15m.c.length;
       if (n1h < 150 || n15 < 20) return;
 
-      // === 1H 均线 ===
       const ema21 = calcEMA(k1h.c, 21);
       const ema55 = calcEMA(k1h.c, 55);
       const ema144 = calcEMA(k1h.c, 144);
@@ -221,41 +220,35 @@ async function startScan() {
       const e21_cur = ema21[n1h-1], e55_cur = ema55[n1h-1], e144_cur = ema144[n1h-1];
       const e21_prev = ema21[n1h-2], e55_prev = ema55[n1h-2], e144_prev = ema144[n1h-2];
 
-      const isPerfectBull = e21_cur > e55_cur && e55_cur > e144_cur &&
-                            e21_cur > e21_prev && e55_cur > e55_prev && e144_cur > e144_prev;
+      const isPerfectBull = e21_cur > e55_cur && e55_cur > e144_cur && e21_cur > e21_prev && e55_cur > e55_prev && e144_cur > e144_prev;
+      const isPerfectBear = e21_cur < e55_cur && e55_cur < e144_cur && e21_cur < e21_prev && e55_cur < e55_prev && e144_cur < e144_prev;
 
-      const isPerfectBear = e21_cur < e55_cur && e55_cur < e144_cur &&
-                            e21_cur < e21_prev && e55_cur < e55_prev && e144_cur < e144_prev;
-
-      // === 15m 扳机 ===
       const curC = k15m.c[n15-1], curO = k15m.o[n15-1];
       const curH = k15m.h[n15-1], curL = k15m.l[n15-1];
-
       const entry = curC;
 
-      // --- 多头逻辑 ---
+      // 严格符合形态
       if (isPerfectBull && curC > curO) {
           const sl = curL * 0.998;
           const risk = entry - sl;
           let tp = Math.max(...k15m.h.slice(-50));
           if (tp - entry < risk * 2) tp = entry + risk * 2;
           const rr = (tp - entry) / risk;
-          longCandidates.push({ base, entry, sl, tp, rr, desc: '1H EMA21/55/144 完美多头排列，15m 收阳顺势进场。' });
+          longCandidates.push({ base, entry, sl, tp, rr, desc: '【完美发散】1H EMA21/55/144 完美多头排列，15m 收阳顺势进场。' });
       } 
-      // --- 空头逻辑 ---
       else if (isPerfectBear && curC < curO) {
           const sl = curH * 1.002;
           const risk = sl - entry;
           let tp = Math.min(...k15m.l.slice(-50));
           if (entry - tp < risk * 2) tp = entry - risk * 2;
           const rr = (entry - tp) / risk;
-          shortCandidates.push({ base, entry, sl, tp, rr, desc: '1H EMA21/55/144 完美空头排列，15m 收阴顺势进场。' });
+          shortCandidates.push({ base, entry, sl, tp, rr, desc: '【完美发散】1H EMA21/55/144 完美空头排列，15m 收阴顺势进场。' });
       }
     });
 
     $('progressWrap').style.display = 'none';
 
-    // === 强制输出多头冠军 ===
+    // === 强制输出多头冠军 (含兜底) ===
     if (longCandidates.length > 0) {
         longCandidates.sort((a, b) => b.rr - a.rr);
         const bestLong = longCandidates[0];
@@ -267,14 +260,14 @@ async function startScan() {
         $('longRR').innerText = `1 : ${bestLong.rr.toFixed(1)}`;
         $('longReasons').innerHTML = `<b>形态解析：</b> ${bestLong.desc} <br><b>执行策略：</b> 极窄止损。`;
     } else {
-        // 如果真没有完美多头，给个提示
+        // 兜底逻辑：如果严格模式没扫到，给个宽泛提示
         $('cardLong').style.display = 'block';
-        $('longCoin').innerText = "暂无";
-        $('longReasons').innerHTML = "当前前200池中，暂无完美的 1H 多头排列+15m收阳形态。";
+        $('longCoin').innerText = "严格形态无";
+        $('longReasons').innerHTML = `<b style="color:#ff9f0a;">当前前200池中，暂无完美排列的顺势做多标的。</b><br>请等待行情企稳或均线发散，不要逆势强行操作。`;
         $('longEntry').innerText = "--"; $('longSL').innerText = "--"; $('longTP').innerText = "--"; $('longRR').innerText = "--";
     }
 
-    // === 强制输出空头冠军 ===
+    // === 强制输出空头冠军 (含兜底) ===
     if (shortCandidates.length > 0) {
         shortCandidates.sort((a, b) => b.rr - a.rr);
         const bestShort = shortCandidates[0];
@@ -287,8 +280,8 @@ async function startScan() {
         $('shortReasons').innerHTML = `<b>形态解析：</b> ${bestShort.desc} <br><b>执行策略：</b> 极窄止损。`;
     } else {
         $('cardShort').style.display = 'block';
-        $('shortCoin').innerText = "暂无";
-        $('shortReasons').innerHTML = "当前前200池中，暂无完美的 1H 空头排列+15m收阴形态。";
+        $('shortCoin').innerText = "严格形态无";
+        $('shortReasons').innerHTML = `<b style="color:#ff9f0a;">当前前200池中，暂无完美排列的顺势做空标的。</b><br>请等待行情企稳或均线发散，不要逆势强行操作。`;
         $('shortEntry').innerText = "--"; $('shortSL').innerText = "--"; $('shortTP').innerText = "--"; $('shortRR').innerText = "--";
     }
 
