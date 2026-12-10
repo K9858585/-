@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>1H HA定势 + 5m反包进场 (极速版)</title>
+<title>1H均线完美发散 + 15m扣扳机</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -42,19 +42,19 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 1H HA + 5m 极速反包</h2>
+<h2>⚡ 1H完美发散 + 15m进场</h2>
 
-<button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 5m 自动巡航</button>
+<button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 15m 自动巡航</button>
 
 <div class="progress-wrap" id="progressWrap">
     <div class="progress-bar" id="progressBar"></div>
 </div>
 <div class="timer-bar" id="timerBar">
-    距离下次 5m 收线扫描: <span id="countdown">--:--</span>
+    距离下次 15m 收线扫描: <span id="countdown">--:--</span>
 </div>
 
 <div id="resultArea" class="card">
-  <div class="crown">👑 极速共振进场</div>
+  <div class="crown">👑 完美发散最强标的</div>
   <div class="coin-head">
     <div class="coin-name" id="resCoin">--</div>
     <div class="coin-dir" id="resDir">--</div>
@@ -116,25 +116,6 @@ function calcEMA(closes,period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 转换为 HA 平均K线
-function convertToHA(o, h, l, c) {
-    const ha_o = [], ha_h = [], ha_l = [], ha_c = [];
-    for (let i = 0; i < c.length; i++) {
-        if (i === 0) {
-            ha_o.push((o[i] + c[i]) / 2);
-            ha_c.push((o[i] + h[i] + l[i] + c[i]) / 4);
-            ha_h.push(h[i]);
-            ha_l.push(l[i]);
-        } else {
-            ha_o.push((ha_o[i-1] + ha_c[i-1]) / 2);
-            ha_c.push((o[i] + h[i] + l[i] + c[i]) / 4);
-            ha_h.push(Math.max(h[i], ha_o[i], ha_c[i]));
-            ha_l.push(Math.min(l[i], ha_o[i], ha_c[i]));
-        }
-    }
-    return { o: ha_o, h: ha_h, l: ha_l, c: ha_c };
-}
-
 async function fetchOKX(path, retries=2){
   const targetUrl = 'https://www.okx.com' + path;
   for(let i=0; i<=retries; i++){
@@ -171,7 +152,7 @@ async function startScan() {
   if(audioCtx.state === 'suspended') audioCtx.resume();
 
   const btn = $('btnRun');
-  btn.innerHTML = '<span class="sp"></span>前30池极速共振扫描中...</span>';
+  btn.innerHTML = '<span class="sp"></span>前200池完美发散扫描中...</span>';
   $('resultArea').style.display = 'none';
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
@@ -189,7 +170,7 @@ async function startScan() {
         const volB = parseFloat(b.volCcy24h || 0) * parseFloat(b.last || 0);
         return volB - volA;
     });
-    const top30 = usdtList.slice(0, 30).map(t => t.instId.split('-')[0]);
+    const top200 = usdtList.slice(0, 200).map(t => t.instId.split('-')[0]);
 
     const asyncPool = async (limit, array, iterFn) => {
         const ret = [], executing = new Set();
@@ -203,88 +184,69 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    await asyncPool(10, top30, async (base) => {
+    await asyncPool(10, top200, async (base) => {
       const instId = `${base}-USDT-SWAP`;
       
-      // 同时拉取 1H 和 5m 数据
-      const [r1h, r5m] = await Promise.all([
-        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=50`),
-        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=5m&limit=50`)
+      // 拉取 1H 和 15m 数据
+      const [r1h, r15m] = await Promise.all([
+        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=200`),
+        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`)
       ]);
       
       done++;
-      $('progressBar').style.width = `${Math.round((done/30)*100)}%`;
+      $('progressBar').style.width = `${Math.round((done/200)*100)}%`;
 
-      if (r1h.err || r5m.err || !r1h.data || !r5m.data) return;
+      if (r1h.err || r15m.err || !r1h.data || !r15m.data) return;
 
       const k1h = parseK(r1h.data);
-      const k5m = parseK(r5m.data);
+      const k15m = parseK(r15m.data);
       const n1h = k1h.c.length;
-      const n5 = k5m.c.length;
-      if (n1h < 20 || n5 < 20) return;
+      const n15 = k15m.c.length;
+      if (n1h < 150 || n15 < 20) return;
 
-      // === 1. 1H HA定势 ===
-      const ha1h = convertToHA(k1h.o, k1h.h, k1h.l, k1h.c);
-      
-      const cur1hGreen = ha1h.c[n1h-1] > ha1h.o[n1h-1];
-      const prev1hGreen = ha1h.c[n1h-2] > ha1h.o[n1h-2];
-      
-      const cur1hRed = ha1h.c[n1h-1] < ha1h.o[n1h-1];
-      const prev1hRed = ha1h.c[n1h-2] < ha1h.o[n1h-2];
+      // === 1. 1H 均线完美发散判定 ===
+      const ema21 = calcEMA(k1h.c, 21);
+      const ema55 = calcEMA(k1h.c, 55);
+      const ema144 = calcEMA(k1h.c, 144);
 
-      const ema5_1h = calcEMA(k1h.c, 5);
-      const e5_cur = ema5_1h[n1h-1];
-      const e5_prev = ema5_1h[n1h-2];
-      const is1hEma5Up = e5_cur > e5_prev;
-      const is1hEma5Down = e5_cur < e5_prev;
+      const e21_cur = ema21[n1h-1], e55_cur = ema55[n1h-1], e144_cur = ema144[n1h-1];
+      const e21_prev = ema21[n1h-2], e55_prev = ema55[n1h-2], e144_prev = ema144[n1h-2];
 
-      const is1hBull = cur1hGreen && prev1hGreen && is1hEma5Up;
-      const is1hBear = cur1hRed && prev1hRed && is1hEma5Down;
+      const isPerfectBull = e21_cur > e55_cur && e55_cur > e144_cur &&
+                            e21_cur > e21_prev && e55_cur > e55_prev && e144_cur > e144_prev;
 
-      if (!is1hBull && !is1hBear) return; // 大方向不对，直接跳过
+      const isPerfectBear = e21_cur < e55_cur && e55_cur < e144_cur &&
+                            e21_cur < e21_prev && e55_cur < e55_prev && e144_cur < e144_prev;
 
-      // === 2. 5m 连续阴转阳 / 连续阳转阴 ===
-      const c5 = k5m.c, o5 = k5m.o, h5 = k5m.h, l5 = k5m.l;
+      if (!isPerfectBull && !isPerfectBear) return;
 
-      // 找 5m 的连续反向K线数量
-      let prevRedCount = 0; // 当前K线之前的连续阴线数
-      for(let i = n5 - 2; i >= 0; i--) {
-          if(c5[i] < o5[i]) prevRedCount++;
-          else break;
-      }
-
-      let prevGreenCount = 0; // 当前K线之前的连续阳线数
-      for(let i = n5 - 2; i >= 0; i--) {
-          if(c5[i] > o5[i]) prevGreenCount++;
-          else break;
-      }
-
-      const curGreen = c5[n5-1] > o5[n5-1];
-      const curRed = c5[n5-1] < o5[n5-1];
+      // === 2. 15m 扣扳机 (收线方向顺势) ===
+      const curC = k15m.c[n15-1], curO = k15m.o[n15-1];
+      const curH = k15m.h[n15-1], curL = k15m.l[n15-1];
 
       let dir = null, desc = '';
 
-      if (is1hBull && prevRedCount >= 1 && curGreen) {
-          dir = 'LONG'; 
-          desc = `1H HA连续阳线且EMA5向上，5m在连续 ${prevRedCount} 根阴线后，刚刚收出第一根阳线。`;
-      } else if (is1hBear && prevGreenCount >= 1 && curRed) {
+      if (isPerfectBull && curC > curO) {
+          dir = 'LONG';
+          desc = '1H EMA21/55/144 完美多头排列且全部向上，15m 收阳顺势进场。';
+      } else if (isPerfectBear && curC < curO) {
           dir = 'SHORT';
-          desc = `1H HA连续阴线且EMA5向下，5m在连续 ${prevGreenCount} 根阳线后，刚刚收出第一根阴线。`;
+          desc = '1H EMA21/55/144 完美空头排列且全部向下，15m 收阴顺势进场。';
       }
 
       if (dir) {
-          const entry = c5[n5-1];
+          const entry = curC;
           let sl = 0, tp = 0, risk = 0;
 
           if (dir === 'LONG') {
-              sl = l5[n5-1] * 0.998; 
+              sl = curL * 0.998;
               risk = entry - sl;
-              tp = Math.max(...h5.slice(-50));
+              tp = Math.max(...k15m.h.slice(-50));
               if (tp - entry < risk * 2) tp = entry + risk * 2;
           } else {
-              sl = h5[n5-1] * 1.002;
+              sl = curH * 1.002;
               risk = sl - entry;
-              tp = Math.min(...l5.slice(-50));
+              tp = Math.min(...k15m.l.slice(-50));
               if (entry - tp < risk * 2) tp = entry - risk * 2;
           }
           
@@ -314,8 +276,8 @@ async function startScan() {
 
       if (bestResult.base !== lastSignalCoin) {
           playAlert();
-          document.title = "🚨 发现1H+5m极速共振！";
-          setTimeout(() => { document.title = "1H HA定势 + 5m反包进场"; }, 5000);
+          document.title = "🚨 发现完美发散共振！";
+          setTimeout(() => { document.title = "1H均线完美发散 + 15m扣扳机"; }, 5000);
           lastSignalCoin = bestResult.base;
       }
     } else {
@@ -326,7 +288,7 @@ async function startScan() {
     $('progressWrap').style.display = 'none';
     console.error(e);
   } finally {
-    btn.innerHTML = isRunning ? '🛑 停止自动巡航' : '⏱️ 开启 5m 自动巡航';
+    btn.innerHTML = isRunning ? '🛑 停止自动巡航' : '⏱️ 开启 15m 自动巡航';
   }
 }
 
@@ -341,8 +303,7 @@ function startAutoScan() {
   
   const scheduleNext = () => {
       const now = Date.now();
-      // 欧易 5m 收线对齐 (+2秒)
-      nextScanTime = Math.ceil(now / 300000) * 300000 + 2000; 
+      nextScanTime = Math.ceil(now / 900000) * 900000 + 2000; 
       startScan();
   };
 
@@ -368,7 +329,7 @@ function toggleAuto() {
   if (isRunning) {
     isRunning = false;
     clearInterval(countdownTimer);
-    btn.innerText = '⏱️ 开启 5m 自动巡航';
+    btn.innerText = '⏱️ 开启 15m 自动巡航';
     btn.classList.remove('stop');
     timerBar.style.display = 'none';
   } else {
