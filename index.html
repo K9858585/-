@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>前200池 15m EMA60 极窄突破</title>
+<title>4H EMA60 过滤 + 15m 突破 (多空同做)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -42,7 +42,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 前200池 15m EMA60 突破</h2>
+<h2>⚡ 4H顺势 + 15m 极窄突破 (双向)</h2>
 
 <button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 15m 自动巡航</button>
 
@@ -54,7 +54,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="resultArea" class="card">
-  <div class="crown">👑 最符合形态突破</div>
+  <div class="crown">👑 顺势突破最优解</div>
   <div class="coin-head">
     <div class="coin-name" id="resCoin">--</div>
     <div class="coin-dir" id="resDir">--</div>
@@ -152,7 +152,7 @@ async function startScan() {
   if(audioCtx.state === 'suspended') audioCtx.resume();
 
   const btn = $('btnRun');
-  btn.innerHTML = '<span class="sp"></span>扫描前200币种中...';
+  btn.innerHTML = '<span class="sp"></span>前200池多空双向扫描中...</span>';
   $('resultArea').style.display = 'none';
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
@@ -187,57 +187,68 @@ async function startScan() {
     await asyncPool(10, top200, async (base) => {
       const instId = `${base}-USDT-SWAP`;
       
-      const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=100`);
+      // 同时拉取 4H 和 15m 数据
+      const [r4h, r15m] = await Promise.all([
+        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=100`),
+        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=100`)
+      ]);
+      
       done++;
       $('progressBar').style.width = `${Math.round((done/200)*100)}%`;
 
-      if (kr.err || !kr.data || kr.data.length < 80) return;
+      if (r4h.err || r15m.err || !r4h.data || !r15m.data) return;
 
-      const kp = parseK(kr.data);
-      const { c, h, l } = kp;
-      const n = c.length;
-      
-      const curC = c[n-1], curL = l[n-1], curH = h[n-1];
-      const prevC = c[n-2];
+      const k4h = parseK(r4h.data);
+      const k15m = parseK(r15m.data);
+      const n4h = k4h.c.length;
+      const n15 = k15m.c.length;
+      if (n4h < 80 || n15 < 80) return;
 
-      const ema60_arr = calcEMA(c, 60);
-      const e60_cur = ema60_arr[n-1];
-      const e60_prev = ema60_arr[n-2];
-      const e60_prev2 = ema60_arr[n-3]; // 用于判定刚站上
+      // === 1. 4H 大方向过滤 ===
+      const ema60_4h = calcEMA(k4h.c, 60);
+      const curC_4h = k4h.c[n4h-1];
+      const e60_4h = ema60_4h[n4h-1];
 
-      // 条件1：刚刚连站两根（当前和前一根）
-      const isJustAbove = curC > e60_cur && prevC > e60_prev;
-      const isJustBelow = curC < e60_cur && prevC < e60_prev;
+      const is4hBull = curC_4h > e60_4h;
+      const is4hBear = curC_4h < e60_4h;
 
-      // 条件2：往前数第 3 根，必须还在均线之下（做多）或之上（做空），才算“刚刚突破”
-      const isBreakoutLong = isJustAbove && c[n-3] <= e60_prev2;
-      const isBreakoutShort = isJustBelow && c[n-3] >= e60_prev2;
+      // === 2. 15m 刚刚连站两根 EMA60 ===
+      const curC_15 = k15m.c[n15-1], curL_15 = k15m.l[n15-1], curH_15 = k15m.h[n15-1];
+      const prevC_15 = k15m.c[n15-2];
+      const prev3C_15 = k15m.c[n15-3];
 
-      let dir = null, score = 0, desc = '';
+      const ema60_15m = calcEMA(k15m.c, 60);
+      const e60_cur = ema60_15m[n15-1];
+      const e60_prev = ema60_15m[n15-2];
+      const e60_prev3 = ema60_15m[n15-3];
 
-      if (isBreakoutLong) {
-          dir = 'LONG'; score = 100; desc = '15m 刚刚连续2根收盘站稳 EMA60 之上。';
-      } else if (isBreakoutShort) {
-          dir = 'SHORT'; score = 100; desc = '15m 刚刚连续2根收盘跌破 EMA60 之下。';
+      const is15mJustAbove = curC_15 > e60_cur && prevC_15 > e60_prev;
+      const is15mJustBelow = curC_15 < e60_cur && prevC_15 < e60_prev;
+
+      const isBreakoutLong = is15mJustAbove && prev3C_15 <= e60_prev3;
+      const isBreakoutShort = is15mJustBelow && prev3C_15 >= e60_prev3;
+
+      let dir = null, entry = curC_15, sl = 0, tp = 0, risk = 0;
+
+      // === 3. 多空共振判定 ===
+      if (is4hBull && isBreakoutLong) {
+          dir = 'LONG';
+          sl = curL_15 * 0.998;
+          risk = entry - sl;
+          tp = Math.max(...k15m.h.slice(-50));
+          if (tp - entry < risk * 2) tp = entry + risk * 2;
+      } 
+      else if (is4hBear && isBreakoutShort) {
+          dir = 'SHORT';
+          sl = curH_15 * 1.002;
+          risk = sl - entry;
+          tp = Math.min(...k15m.l.slice(-50));
+          if (entry - tp < risk * 2) tp = entry - risk * 2;
       }
 
       if (dir) {
-          let sl = dir === 'LONG' ? curL * 0.998 : curH * 1.002;
-          const entry = curC;
-          const risk = Math.abs(entry - sl);
-          
-          let tp = 0;
-          if (dir === 'LONG') {
-              const swingHigh = Math.max(...h.slice(-50));
-              tp = swingHigh;
-              if (tp - entry < risk * 2) tp = entry + risk * 2;
-          } else {
-              const swingLow = Math.min(...l.slice(-50));
-              tp = swingLow;
-              if (entry - tp < risk * 2) tp = entry - risk * 2;
-          }
           const rr = Math.abs(tp - entry) / risk;
-          allCandidates.push({ base, dir, score, desc, entry, sl, tp, rr });
+          allCandidates.push({ base, dir, entry, sl, tp, rr });
       }
     });
 
@@ -257,13 +268,13 @@ async function startScan() {
       $('resTP').innerText = px(bestResult.tp);
       $('resRR').innerText = `1 : ${bestResult.rr.toFixed(1)}`;
       
-      $('resReasons').innerHTML = `<b>突破形态：</b> ${bestResult.desc} <br><b>执行策略：</b> 极窄止损，盈亏比约 ${bestResult.rr.toFixed(1)} 倍。`;
+      $('resReasons').innerHTML = `<b>趋势形态：</b> 4H顺势 + 15m 刚刚连续2根突破。极窄止损，盈亏比极高。`;
       $('resultArea').style.display = 'block';
 
       if (bestResult.base !== lastSignalCoin) {
           playAlert();
-          document.title = "🚨 发现15m突破！";
-          setTimeout(() => { document.title = "前200池 15m EMA60 突破"; }, 5000);
+          document.title = "🚨 发现多空双响炮！";
+          setTimeout(() => { document.title = "4H顺势 + 15m EMA60 突破"; }, 5000);
           lastSignalCoin = bestResult.base;
       }
     } else {
