@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>1H均线完美发散 + 15m扣扳机</title>
+<title>前200池 1H发散双向强制狙击</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -20,9 +20,13 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .timer-bar { background: #1e2532; padding: 10px; border-radius: 8px; text-align: center; font-size: 14px; font-weight: bold; color: #ff9f0a; margin-bottom: 15px; display: none; border: 1px solid #30363d; }
 
 /* 结果卡片 */
-.card{background:#161b22;border:2px solid #ff9f0a;border-radius:14px;padding:20px;margin-bottom:15px;position:relative;box-shadow:0 0 25px rgba(255,159,10,0.15);animation:pop 0.4s ease-out;display:none;}
+.card{background:#161b22;border:2px solid #30363d;border-radius:14px;padding:20px;margin-bottom:15px;position:relative;box-shadow:0 0 25px rgba(255,159,10,0.15);animation:pop 0.4s ease-out;display:none;}
+.card.L{border-color:#3fb950;}
+.card.S{border-color:#f85149;}
 @keyframes pop { 0%{transform:scale(0.95);opacity:0} 100%{transform:scale(1);opacity:1} }
 .crown{position:absolute;top:-14px;left:50%;transform:translateX(-50%);background:linear-gradient(90deg, #ff9f0a, #ffb347);color:#000;font-weight:800;font-size:13px;padding:4px 16px;border-radius:12px;box-shadow:0 4px 10px rgba(255,159,10,0.4);white-space:nowrap;}
+.crown.L{background:linear-gradient(90deg, #3fb950, #24a148);color:#fff;}
+.crown.S{background:linear-gradient(90deg, #f85149, #d32f2f);color:#fff;}
 
 .coin-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:15px;margin-top:10px;border-bottom:1px dashed #30363d;padding-bottom:12px;}
 .coin-name{font-size:28px;font-weight:900;color:#fff;}
@@ -42,7 +46,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 1H完美发散 + 15m进场</h2>
+<h2>⚡ 200池 1H发散 (双向强制)</h2>
 
 <button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 15m 自动巡航</button>
 
@@ -53,35 +57,40 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
     距离下次 15m 收线扫描: <span id="countdown">--:--</span>
 </div>
 
-<div id="resultArea" class="card">
-  <div class="crown">👑 完美发散最强标的</div>
+<!-- 多头卡片 -->
+<div id="cardLong" class="card L">
+  <div class="crown L">🟢 最强多头 (做多)</div>
   <div class="coin-head">
-    <div class="coin-name" id="resCoin">--</div>
-    <div class="coin-dir" id="resDir">--</div>
+    <div class="coin-name" id="longCoin">--</div>
+    <div class="coin-dir L">LONG</div>
   </div>
-
   <div class="plan-grid">
-    <div class="plan-item">
-      <div class="lbl">市价进场</div>
-      <div class="val entry" id="resEntry">--</div>
-    </div>
-    <div class="plan-item">
-      <div class="lbl">极窄防守</div>
-      <div class="val sl" id="resSL">--</div>
-    </div>
-    <div class="plan-item">
-      <div class="lbl">目标止盈</div>
-      <div class="val tp" id="resTP">--</div>
-    </div>
+    <div class="plan-item"><div class="lbl">市价进场</div><div class="val entry" id="longEntry">--</div></div>
+    <div class="plan-item"><div class="lbl">极窄防守</div><div class="val sl" id="longSL">--</div></div>
+    <div class="plan-item"><div class="lbl">目标止盈</div><div class="val tp" id="longTP">--</div></div>
   </div>
-  
   <div style="text-align:center; font-size:15px; font-weight:bold; margin-bottom:15px;">
-    极致盈亏比：<span class="val rr" id="resRR">--</span>
+    盈亏比：<span class="val rr" id="longRR">--</span>
   </div>
+  <div class="reason" id="longReasons"></div>
+</div>
 
-  <div class="reason" id="resReasons">
-    <!-- 分析文字 -->
+<!-- 空头卡片 -->
+<div id="cardShort" class="card S">
+  <div class="crown S">🔴 最强空头 (做空)</div>
+  <div class="coin-head">
+    <div class="coin-name" id="shortCoin">--</div>
+    <div class="coin-dir S">SHORT</div>
   </div>
+  <div class="plan-grid">
+    <div class="plan-item"><div class="lbl">市价进场</div><div class="val entry" id="shortEntry">--</div></div>
+    <div class="plan-item"><div class="lbl">极窄防守</div><div class="val sl" id="shortSL">--</div></div>
+    <div class="plan-item"><div class="lbl">目标止盈</div><div class="val tp" id="shortTP">--</div></div>
+  </div>
+  <div style="text-align:center; font-size:15px; font-weight:bold; margin-bottom:15px;">
+    盈亏比：<span class="val rr" id="shortRR">--</span>
+  </div>
+  <div class="reason" id="shortReasons"></div>
 </div>
 
 <script>
@@ -92,7 +101,6 @@ const PROXIES = ["", "https://api.codetabs.com/v1/proxy?quest=", "https://corspr
 let isRunning = false;
 let countdownTimer = null;
 let audioCtx = null;
-let lastSignalCoin = "";
 
 function playAlert(){
   if(!audioCtx) return;
@@ -152,12 +160,14 @@ async function startScan() {
   if(audioCtx.state === 'suspended') audioCtx.resume();
 
   const btn = $('btnRun');
-  btn.innerHTML = '<span class="sp"></span>前200池完美发散扫描中...</span>';
-  $('resultArea').style.display = 'none';
+  btn.innerHTML = '<span class="sp"></span>前200池双向扫描中...</span>';
+  $('cardLong').style.display = 'none';
+  $('cardShort').style.display = 'none';
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
 
-  let allCandidates = [];
+  let longCandidates = [];
+  let shortCandidates = [];
   let done = 0;
 
   try {
@@ -184,10 +194,9 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    await asyncPool(10, top200, async (base) => {
+    await asyncPool(15, top200, async (base) => {
       const instId = `${base}-USDT-SWAP`;
       
-      // 拉取 1H 和 15m 数据
       const [r1h, r15m] = await Promise.all([
         fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=200`),
         fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`)
@@ -204,7 +213,7 @@ async function startScan() {
       const n15 = k15m.c.length;
       if (n1h < 150 || n15 < 20) return;
 
-      // === 1. 1H 均线完美发散判定 ===
+      // === 1H 均线 ===
       const ema21 = calcEMA(k1h.c, 21);
       const ema55 = calcEMA(k1h.c, 55);
       const ema144 = calcEMA(k1h.c, 144);
@@ -218,70 +227,75 @@ async function startScan() {
       const isPerfectBear = e21_cur < e55_cur && e55_cur < e144_cur &&
                             e21_cur < e21_prev && e55_cur < e55_prev && e144_cur < e144_prev;
 
-      if (!isPerfectBull && !isPerfectBear) return;
-
-      // === 2. 15m 扣扳机 (收线方向顺势) ===
+      // === 15m 扳机 ===
       const curC = k15m.c[n15-1], curO = k15m.o[n15-1];
       const curH = k15m.h[n15-1], curL = k15m.l[n15-1];
 
-      let dir = null, desc = '';
+      const entry = curC;
 
+      // --- 多头逻辑 ---
       if (isPerfectBull && curC > curO) {
-          dir = 'LONG';
-          desc = '1H EMA21/55/144 完美多头排列且全部向上，15m 收阳顺势进场。';
-      } else if (isPerfectBear && curC < curO) {
-          dir = 'SHORT';
-          desc = '1H EMA21/55/144 完美空头排列且全部向下，15m 收阴顺势进场。';
-      }
-
-      if (dir) {
-          const entry = curC;
-          let sl = 0, tp = 0, risk = 0;
-
-          if (dir === 'LONG') {
-              sl = curL * 0.998;
-              risk = entry - sl;
-              tp = Math.max(...k15m.h.slice(-50));
-              if (tp - entry < risk * 2) tp = entry + risk * 2;
-          } else {
-              sl = curH * 1.002;
-              risk = sl - entry;
-              tp = Math.min(...k15m.l.slice(-50));
-              if (entry - tp < risk * 2) tp = entry - risk * 2;
-          }
-          
-          const rr = Math.abs(tp - entry) / risk;
-          allCandidates.push({ base, dir, entry, sl, tp, rr, desc });
+          const sl = curL * 0.998;
+          const risk = entry - sl;
+          let tp = Math.max(...k15m.h.slice(-50));
+          if (tp - entry < risk * 2) tp = entry + risk * 2;
+          const rr = (tp - entry) / risk;
+          longCandidates.push({ base, entry, sl, tp, rr, desc: '1H EMA21/55/144 完美多头排列，15m 收阳顺势进场。' });
+      } 
+      // --- 空头逻辑 ---
+      else if (isPerfectBear && curC < curO) {
+          const sl = curH * 1.002;
+          const risk = sl - entry;
+          let tp = Math.min(...k15m.l.slice(-50));
+          if (entry - tp < risk * 2) tp = entry - risk * 2;
+          const rr = (entry - tp) / risk;
+          shortCandidates.push({ base, entry, sl, tp, rr, desc: '1H EMA21/55/144 完美空头排列，15m 收阴顺势进场。' });
       }
     });
 
     $('progressWrap').style.display = 'none';
 
-    allCandidates.sort((a, b) => b.rr - a.rr);
-
-    if (allCandidates.length > 0) {
-      const bestResult = allCandidates[0];
-      $('resCoin').innerText = bestResult.base;
-      const dirEl = $('resDir');
-      dirEl.innerText = bestResult.dir === 'LONG' ? '做多 (Long)' : '做空 (Short)';
-      dirEl.className = 'coin-dir ' + (bestResult.dir === 'LONG' ? 'L' : 'S');
-      
-      $('resEntry').innerText = px(bestResult.entry);
-      $('resSL').innerText = px(bestResult.sl);
-      $('resTP').innerText = px(bestResult.tp);
-      $('resRR').innerText = `1 : ${bestResult.rr.toFixed(1)}`;
-      
-      $('resReasons').innerHTML = `<b>形态解析：</b> ${bestResult.desc} <br><b>执行策略：</b> 极窄止损，盈亏比极高约 ${bestResult.rr.toFixed(1)} 倍。`;
-      $('resultArea').style.display = 'block';
-
-      if (bestResult.base !== lastSignalCoin) {
-          playAlert();
-          document.title = "🚨 发现完美发散共振！";
-          setTimeout(() => { document.title = "1H均线完美发散 + 15m扣扳机"; }, 5000);
-          lastSignalCoin = bestResult.base;
-      }
+    // === 强制输出多头冠军 ===
+    if (longCandidates.length > 0) {
+        longCandidates.sort((a, b) => b.rr - a.rr);
+        const bestLong = longCandidates[0];
+        $('cardLong').style.display = 'block';
+        $('longCoin').innerText = bestLong.base;
+        $('longEntry').innerText = px(bestLong.entry);
+        $('longSL').innerText = px(bestLong.sl);
+        $('longTP').innerText = px(bestLong.tp);
+        $('longRR').innerText = `1 : ${bestLong.rr.toFixed(1)}`;
+        $('longReasons').innerHTML = `<b>形态解析：</b> ${bestLong.desc} <br><b>执行策略：</b> 极窄止损。`;
     } else {
-      $('resultArea').style.display = 'none';
+        // 如果真没有完美多头，给个提示
+        $('cardLong').style.display = 'block';
+        $('longCoin').innerText = "暂无";
+        $('longReasons').innerHTML = "当前前200池中，暂无完美的 1H 多头排列+15m收阳形态。";
+        $('longEntry').innerText = "--"; $('longSL').innerText = "--"; $('longTP').innerText = "--"; $('longRR').innerText = "--";
+    }
+
+    // === 强制输出空头冠军 ===
+    if (shortCandidates.length > 0) {
+        shortCandidates.sort((a, b) => b.rr - a.rr);
+        const bestShort = shortCandidates[0];
+        $('cardShort').style.display = 'block';
+        $('shortCoin').innerText = bestShort.base;
+        $('shortEntry').innerText = px(bestShort.entry);
+        $('shortSL').innerText = px(bestShort.sl);
+        $('shortTP').innerText = px(bestShort.tp);
+        $('shortRR').innerText = `1 : ${bestShort.rr.toFixed(1)}`;
+        $('shortReasons').innerHTML = `<b>形态解析：</b> ${bestShort.desc} <br><b>执行策略：</b> 极窄止损。`;
+    } else {
+        $('cardShort').style.display = 'block';
+        $('shortCoin').innerText = "暂无";
+        $('shortReasons').innerHTML = "当前前200池中，暂无完美的 1H 空头排列+15m收阴形态。";
+        $('shortEntry').innerText = "--"; $('shortSL').innerText = "--"; $('shortTP').innerText = "--"; $('shortRR').innerText = "--";
+    }
+
+    if (longCandidates.length > 0 || shortCandidates.length > 0) {
+        playAlert();
+        document.title = "🚨 发现双向共振！";
+        setTimeout(() => { document.title = "前200池 1H发散双向强制狙击"; }, 5000);
     }
 
   } catch (e) {
