@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>前30成交额 15m EMA20/120 自动巡航</title>
+<title>前30活跃+专属池 15m EMA20/120 自动巡航</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -40,7 +40,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 15m EMA20/120 自动巡航</h2>
+<h2>⚡ 50+池 15m EMA20/120 自动巡航</h2>
 
 <button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 15m 自动巡航</button>
 
@@ -84,8 +84,14 @@ const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
 const PROXIES = ["", "https://api.codetabs.com/v1/proxy?quest=", "https://corsproxy.io/?"];
 
+// 在原有截图币种基础上，增加20个热门币种作为专属池
+const CUSTOM_COINS = [
+  'SOL', 'SOXL', 'SOXS', 'XAU', 'NVDA', 'SKHYNIX', 'SNDK', 'ETH', 'BTC', 'ZEC',
+  'XRP', 'DOGE', 'ADA', 'AVAX', 'SHIB', 'DOT', 'LTC', 'BCH', 'TRX', 'LINK',
+  'MATIC', 'UNI', 'ATOM', 'ETC', 'FIL', 'APT', 'ARB', 'OP', 'SUI', 'NEAR'
+];
+
 let isRunning = false;
-let scanTimer = null;
 let countdownTimer = null;
 let audioCtx = null;
 let lastSignalCoin = "";
@@ -150,7 +156,7 @@ async function startScan() {
 
   const btn = $('btnRun');
   const originalText = btn.innerHTML;
-  btn.innerHTML = '<span class="sp"></span>15m 深度扫描中...';
+  btn.innerHTML = '<span class="sp"></span>50+池深度扫描中...';
   
   $('resultArea').style.display = 'none';
   let allCandidates = [];
@@ -160,16 +166,21 @@ async function startScan() {
     if (tickerRes.err) throw new Error("行情获取失败");
 
     const usdtList = tickerRes.data.filter(t => t.instId.endsWith('USDT-SWAP'));
+    
+    // 先按成交额排序，取前 30
     usdtList.sort((a,b) => {
         const volA = parseFloat(a.volCcy24h || 0) * parseFloat(a.last || 0);
         const volB = parseFloat(b.volCcy24h || 0) * parseFloat(b.last || 0);
         return volB - volA;
     });
-    const top30 = usdtList.slice(0, 30);
+    const top30 = usdtList.slice(0, 30).map(t => t.instId.split('-')[0]);
 
-    const promises = top30.map(async (item) => {
-      const instId = item.instId;
-      const base = instId.split('-')[0];
+    // 合并专属池并去重
+    const scanSet = new Set([...top30, ...CUSTOM_COINS]);
+    const scanList = Array.from(scanSet);
+
+    const promises = scanList.map(async (base) => {
+      const instId = `${base}-USDT-SWAP`;
       
       const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=200`); 
       if (kr.err || !kr.data || kr.data.length < 150) return;
@@ -248,7 +259,7 @@ async function startScan() {
       if (bestResult.base !== lastSignalCoin) {
           playAlert();
           document.title = "🚨 发现新起爆点！";
-          setTimeout(() => { document.title = "前30成交额 15m EMA20/120 自动巡航"; }, 5000);
+          setTimeout(() => { document.title = "前30活跃+专属池 15m EMA20/120 自动巡航"; }, 5000);
           lastSignalCoin = bestResult.base;
       }
     } else {
