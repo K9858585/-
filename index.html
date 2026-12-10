@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>前100池 15m金叉+1H双站稳 自动巡航</title>
+<title>前200池 15m EMA60 极窄突破</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -14,7 +14,9 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .sp{display:inline-block;width:16px;height:16px;border:2px solid #30363d;border-top-color:#ff9f0a;border-radius:50%;animation:r .8s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes r{to{transform:rotate(360deg)}}
 
-/* 倒计时栏 */
+/* 进度条 */
+.progress-wrap { background: #30363d; border-radius: 10px; height: 8px; margin-bottom: 10px; overflow: hidden; display: none; }
+.progress-bar { height: 100%; width: 0%; background: #3fb950; transition: width 0.2s; }
 .timer-bar { background: #1e2532; padding: 10px; border-radius: 8px; text-align: center; font-size: 14px; font-weight: bold; color: #ff9f0a; margin-bottom: 15px; display: none; border: 1px solid #30363d; }
 
 /* 结果卡片 */
@@ -40,16 +42,19 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 15m金叉 + 1H双站稳确认</h2>
+<h2>⚡ 前200池 15m EMA60 突破</h2>
 
 <button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 15m 自动巡航</button>
 
+<div class="progress-wrap" id="progressWrap">
+    <div class="progress-bar" id="progressBar"></div>
+</div>
 <div class="timer-bar" id="timerBar">
     距离下次收线扫描: <span id="countdown">--:--</span>
 </div>
 
 <div id="resultArea" class="card">
-  <div class="crown">👑 极致共振点 (过滤杂波)</div>
+  <div class="crown">👑 最符合形态突破</div>
   <div class="coin-head">
     <div class="coin-name" id="resCoin">--</div>
     <div class="coin-dir" id="resDir">--</div>
@@ -111,7 +116,7 @@ function calcEMA(closes,period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-async function fetchOKX(path, retries=1){
+async function fetchOKX(path, retries=2){
   const targetUrl = 'https://www.okx.com' + path;
   for(let i=0; i<=retries; i++){
     const proxy = PROXIES[i % PROXIES.length];
@@ -147,11 +152,13 @@ async function startScan() {
   if(audioCtx.state === 'suspended') audioCtx.resume();
 
   const btn = $('btnRun');
-  const originalText = btn.innerHTML;
-  btn.innerHTML = '<span class="sp"></span>前100池双重共振扫描中...</span>';
-  
+  btn.innerHTML = '<span class="sp"></span>扫描前200币种中...';
   $('resultArea').style.display = 'none';
+  $('progressWrap').style.display = 'block';
+  $('progressBar').style.width = '0%';
+
   let allCandidates = [];
+  let done = 0;
 
   try {
     const tickerRes = await fetchOKX('/api/v5/market/tickers?instType=SWAP');
@@ -163,7 +170,7 @@ async function startScan() {
         const volB = parseFloat(b.volCcy24h || 0) * parseFloat(b.last || 0);
         return volB - volA;
     });
-    const top100 = usdtList.slice(0, 100).map(t => t.instId.split('-')[0]);
+    const top200 = usdtList.slice(0, 200).map(t => t.instId.split('-')[0]);
 
     const asyncPool = async (limit, array, iterFn) => {
         const ret = [], executing = new Set();
@@ -177,73 +184,55 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    await asyncPool(10, top100, async (base) => {
+    await asyncPool(10, top200, async (base) => {
       const instId = `${base}-USDT-SWAP`;
       
-      const [r15m, r1h] = await Promise.all([
-        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=200`),
-        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=50`)
-      ]);
+      const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=100`);
+      done++;
+      $('progressBar').style.width = `${Math.round((done/200)*100)}%`;
 
-      if (r15m.err || r1h.err || !r15m.data || !r1h.data) return;
+      if (kr.err || !kr.data || kr.data.length < 80) return;
 
-      const k15m = parseK(r15m.data);
-      const k1h = parseK(r1h.data);
+      const kp = parseK(kr.data);
+      const { c, h, l } = kp;
+      const n = c.length;
       
-      const n15 = k15m.c.length;
-      const n1h = k1h.c.length;
-      if (n15 < 150 || n1h < 35) return;
+      const curC = c[n-1], curL = l[n-1], curH = h[n-1];
+      const prevC = c[n-2];
 
-      const curC_15 = k15m.c[n15-1], curL_15 = k15m.l[n15-1], curH_15 = k15m.h[n15-1];
-      
-      // === 1H 双站稳判定 ===
-      const ema30_arr_1h = calcEMA(k1h.c, 30);
-      const e30_cur = ema30_arr_1h[n1h-1];
-      const e30_prev = ema30_arr_1h[n1h-2];
-      const curC_1h = k1h.c[n1h-1];
-      const prevC_1h = k1h.c[n1h-2];
+      const ema60_arr = calcEMA(c, 60);
+      const e60_cur = ema60_arr[n-1];
+      const e60_prev = ema60_arr[n-2];
+      const e60_prev2 = ema60_arr[n-3]; // 用于判定刚站上
 
-      // 连续 2 根 K 线收盘价都在 EMA30 之上 / 之下
-      const is1hDoubleBull = prevC_1h > e30_prev && curC_1h > e30_cur;
-      const is1hDoubleBear = prevC_1h < e30_prev && curC_1h < e30_cur;
+      // 条件1：刚刚连站两根（当前和前一根）
+      const isJustAbove = curC > e60_cur && prevC > e60_prev;
+      const isJustBelow = curC < e60_cur && prevC < e60_prev;
 
-      // === 15m 金叉判定 ===
-      const ema20_arr = calcEMA(k15m.c, 20);
-      const ema120_arr = calcEMA(k15m.c, 120);
-      const e20_cur = ema20_arr[n15-1], e120_cur = ema120_arr[n15-1];
-      const e20_prev = ema20_arr[n15-2], e120_prev = ema120_arr[n15-2];
-
-      const justGolden = e20_prev < e120_prev && e20_cur > e120_cur;
-      const justDead = e20_prev > e120_prev && e20_cur < e120_cur;
-      
-      const dist = Math.abs(e20_cur - e120_cur) / e120_cur;
-      const nearGolden = e20_cur < e120_cur && dist < 0.002;
-      const nearDead = e20_cur > e120_cur && dist < 0.002;
+      // 条件2：往前数第 3 根，必须还在均线之下（做多）或之上（做空），才算“刚刚突破”
+      const isBreakoutLong = isJustAbove && c[n-3] <= e60_prev2;
+      const isBreakoutShort = isJustBelow && c[n-3] >= e60_prev2;
 
       let dir = null, score = 0, desc = '';
 
-      // === 终极共振 ===
-      if ((justGolden || nearGolden) && is1hDoubleBull) {
-          dir = 'LONG'; score = justGolden ? 100 : 90; 
-          desc = `15m ${justGolden ? '刚刚金叉' : '即将金叉'} + 1H连续2根站稳EMA30（双重做多）。`;
-      } 
-      else if ((justDead || nearDead) && is1hDoubleBear) {
-          dir = 'SHORT'; score = justDead ? 100 : 90;
-          desc = `15m ${justDead ? '刚刚死叉' : '即将死叉'} + 1H连续2根跌破EMA30（双重做空）。`;
+      if (isBreakoutLong) {
+          dir = 'LONG'; score = 100; desc = '15m 刚刚连续2根收盘站稳 EMA60 之上。';
+      } else if (isBreakoutShort) {
+          dir = 'SHORT'; score = 100; desc = '15m 刚刚连续2根收盘跌破 EMA60 之下。';
       }
 
       if (dir) {
-          let sl = dir === 'LONG' ? curL_15 * 0.998 : curH_15 * 1.002;
-          const entry = curC_15;
+          let sl = dir === 'LONG' ? curL * 0.998 : curH * 1.002;
+          const entry = curC;
           const risk = Math.abs(entry - sl);
           
           let tp = 0;
           if (dir === 'LONG') {
-              const swingHigh = Math.max(...k15m.h.slice(-50));
+              const swingHigh = Math.max(...h.slice(-50));
               tp = swingHigh;
               if (tp - entry < risk * 2) tp = entry + risk * 2;
           } else {
-              const swingLow = Math.min(...k15m.l.slice(-50));
+              const swingLow = Math.min(...l.slice(-50));
               tp = swingLow;
               if (entry - tp < risk * 2) tp = entry - risk * 2;
           }
@@ -252,10 +241,9 @@ async function startScan() {
       }
     });
 
-    allCandidates.sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score;
-        return b.rr - a.rr;
-    });
+    $('progressWrap').style.display = 'none';
+
+    allCandidates.sort((a, b) => b.rr - a.rr);
 
     if (allCandidates.length > 0) {
       const bestResult = allCandidates[0];
@@ -269,13 +257,13 @@ async function startScan() {
       $('resTP').innerText = px(bestResult.tp);
       $('resRR').innerText = `1 : ${bestResult.rr.toFixed(1)}`;
       
-      $('resReasons').innerHTML = `<b>共振形态：</b> ${bestResult.desc} <br><b>执行策略：</b> 极窄止损，盈亏比约 ${bestResult.rr.toFixed(1)} 倍。`;
+      $('resReasons').innerHTML = `<b>突破形态：</b> ${bestResult.desc} <br><b>执行策略：</b> 极窄止损，盈亏比约 ${bestResult.rr.toFixed(1)} 倍。`;
       $('resultArea').style.display = 'block';
 
       if (bestResult.base !== lastSignalCoin) {
           playAlert();
-          document.title = "🚨 发现前100池极致共振！";
-          setTimeout(() => { document.title = "前100池 15m金叉+1H双站稳"; }, 5000);
+          document.title = "🚨 发现15m突破！";
+          setTimeout(() => { document.title = "前200池 15m EMA60 突破"; }, 5000);
           lastSignalCoin = bestResult.base;
       }
     } else {
@@ -283,9 +271,10 @@ async function startScan() {
     }
 
   } catch (e) {
+    $('progressWrap').style.display = 'none';
     console.error(e);
   } finally {
-    btn.innerHTML = originalText;
+    btn.innerHTML = isRunning ? '🛑 停止自动巡航' : '⏱️ 开启 15m 自动巡航';
   }
 }
 
