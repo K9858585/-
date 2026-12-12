@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H建池 + 1H雷达 (直观展示版)</title>
+<title>4H建池 + 1H雷达 (进度条版)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -19,7 +19,8 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .status-bar span { color: #ff9f0a; font-weight: bold; }
 .error-box { background: rgba(248,81,73,.15); border: 1px solid #f85149; color: #f85149; padding: 15px; border-radius: 10px; text-align: center; font-weight: bold; margin-bottom: 15px; display: none; }
 
-.progress-wrap { background: #30363d; border-radius: 10px; height: 6px; margin-bottom: 15px; overflow: hidden; display: none; }
+/* 进度条 */
+.progress-wrap { background: #30363d; border-radius: 10px; height: 8px; margin-bottom: 15px; overflow: hidden; display: none; }
 .progress-bar { height: 100%; width: 0%; background: #3fb950; transition: width 0.1s; }
 
 /* 池子折叠区 */
@@ -58,12 +59,14 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H筛选 + 1H雷达</h2>
+<h2>⚡ 4H筛选 + 1H雷达 (进度条版)</h2>
 
 <div class="status-bar">
     <div>雷达池状态：<span id="poolCount">多头 0 个 / 空头 0 个</span></div>
     <div>当前动作：<span id="statusText">等待启动</span></div>
 </div>
+
+<div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
 <button class="btn" id="btnPool" onclick="scan4H()">📊 第一步：筛选 4H 标的</button>
 <div class="pool-toggle-btn" id="poolToggle" onclick="togglePool()">👁️ 点击展开/收起 4H 标的池</div>
@@ -78,14 +81,13 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <button class="btn sec" id="btnRadar" onclick="scan1H()">🎯 第二步：1H 雷达进场</button>
-<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:20px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启全自动巡航</button>
+<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:20px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启全自动巡航 (4H+1H)</button>
 
-<div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
 <!-- 多头进场卡片 -->
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 1H回踩做多</div>
+  <div class="crown L">🟢 1H阴转阳做多</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -103,7 +105,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <!-- 空头进场卡片 -->
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 1H反抽做空</div>
+  <div class="crown S">🔴 1H阳转阴做空</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -200,7 +202,7 @@ function parseK(d){
   return{o,h,l,c,t};
 }
 
-// ================= 1. 建立 4H 宏观池 (极简版) =================
+// ================= 1. 建立 4H 宏观池 =================
 async function scan4H() {
   if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   if(audioCtx.state === 'suspended') audioCtx.resume();
@@ -245,11 +247,9 @@ async function scan4H() {
 
     if (fail >= 45) { $('errorBox').style.display = 'block'; return; }
 
-    // 更新状态栏和列表
     $('poolCount').innerText = `多头 ${longPool.length} 个 / 空头 ${shortPool.length} 个`;
     $('statusText').innerText = `4H 筛选完毕，请点击第二步雷达进场`;
     
-    // 渲染折叠按钮
     $('poolToggle').style.display = 'block';
     $('poolToggle').innerText = '👁️ 点击展开/收起 4H 标的池';
     
@@ -281,7 +281,7 @@ async function scan4H() {
   }
 }
 
-// ================= 2. 1H 雷达盯盘 (最纯规则) =================
+// ================= 2. 1H 雷达盯盘 (带进度条) =================
 async function scan1H() {
   if (longPool.length === 0 && shortPool.length === 0) {
     alert("请先点击【筛选 4H 标的】建池！");
@@ -291,14 +291,23 @@ async function scan1H() {
   $('statusText').innerText = "雷达扫描池内标的中...";
   $('cardLong').style.display = 'none';
   $('cardShort').style.display = 'none';
+  $('progressWrap').style.display = 'block';
+  $('progressBar').style.width = '0%';
 
   let longCandidates = [];
   let shortCandidates = [];
   let allBases = [...longPool, ...shortPool];
+  
+  let done = 0;
+  let total = allBases.length;
 
   for (let base of allBases) {
       const instId = `${base}-USDT-SWAP`;
       const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=50`);
+      
+      done++;
+      $('progressBar').style.width = `${Math.round((done/total)*100)}%`;
+
       if (kr.err || !kr.data || kr.data.length < 30) continue;
 
       const k = parseK(kr.data);
@@ -334,7 +343,8 @@ async function scan1H() {
       }
   }
 
-  // 渲染进场卡片
+  $('progressWrap').style.display = 'none';
+
   if (longCandidates.length > 0) {
       $('cardLong').style.display = 'block';
       const best = longCandidates[0];
@@ -343,13 +353,13 @@ async function scan1H() {
       $('longSL').innerText = px(best.sl);
       $('longTP').innerText = px(best.tp);
       $('longRR').innerText = `1 : ${(Math.abs(best.tp - best.entry) / best.risk).toFixed(1)}`;
-      $('longReasons').innerHTML = `<b>雷达锁定：</b> 该币在 4H 多头池中，且 1H 成功回踩到 EMA120 之下并收出阳线。`;
+      $('longReasons').innerHTML = `<b>雷达锁定：</b> 1H 回踩跌破 EMA120 且收阳线（阴转阳）。`;
       playAlert();
   } else {
       $('cardLong').style.display = 'block';
       $('longCoin').innerText = "暂无";
       $('longEntry').innerText = "--"; $('longSL').innerText = "--"; $('longTP').innerText = "--"; $('longRR').innerText = "--";
-      $('longReasons').innerHTML = `池内多头标的暂无 1H 回踩收阳点。`;
+      $('longReasons').innerHTML = `池内多头标的暂无 1H 阴转阳点。`;
   }
 
   if (shortCandidates.length > 0) {
@@ -360,13 +370,13 @@ async function scan1H() {
       $('shortSL').innerText = px(best.sl);
       $('shortTP').innerText = px(best.tp);
       $('shortRR').innerText = `1 : ${(Math.abs(best.tp - best.entry) / best.risk).toFixed(1)}`;
-      $('shortReasons').innerHTML = `<b>雷达锁定：</b> 该币在 4H 空头池中，且 1H 成功反抽到 EMA120 之上并收出阴线。`;
+      $('shortReasons').innerHTML = `<b>雷达锁定：</b> 1H 反抽突破 EMA120 且收阴线（阳转阴）。`;
       playAlert();
   } else {
       $('cardShort').style.display = 'block';
       $('shortCoin').innerText = "暂无";
       $('shortEntry').innerText = "--"; $('shortSL').innerText = "--"; $('shortTP').innerText = "--"; $('shortRR').innerText = "--";
-      $('shortReasons').innerHTML = `池内空头标的暂无 1H 反抽收阴点。`;
+      $('shortReasons').innerHTML = `池内空头标的暂无 1H 阳转阴点。`;
   }
 }
 
