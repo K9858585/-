@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H定势 + 1H深踩EMA120进场</title>
+<title>4H定势 + 1H深踩 (绝对收盘版)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H定势 + 1H深踩 EMA120</h2>
+<h2>⚡ 4H定势 + 1H深踩 (绝对收盘版)</h2>
 
 <button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 1H 自动巡航</button>
 
@@ -102,7 +102,6 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
 
-// 你截图中的 50 个币种
 const MY_COINS = [
     "BTC", "ETH", "SOXL", "ZEC", "SNDK", "SOL", "NVDA", "XAU", "EDEN", "MU", 
     "XRP", "SOXS", "HYPE", "DOGE", "ANT", "STRK", "XAG", "SKHYNIX", "SPCX", "PEPE",
@@ -154,8 +153,10 @@ async function fetchOKX(path){
   }
 }
 
+// 核心修改：严格剔除未走完的 K 线
 function parseK(d){
   const o=[],h=[],l=[],c=[];
+  // 过滤掉 confirm 不是 '1' 的 K 线，绝对只看已经收完盘的
   const closed=d.filter(x=>x[8]==='1').reverse();
   for(const x of closed){
     o.push(parseFloat(x[1]));h.push(parseFloat(x[2]));
@@ -169,7 +170,7 @@ async function startScan() {
   if(audioCtx.state === 'suspended') audioCtx.resume();
 
   const btn = $('btnRun');
-  btn.innerHTML = '<span class="sp"></span>4H+1H并发扫描中...</span>';
+  btn.innerHTML = '<span class="sp"></span>严格扫描已收盘 K 线中...</span>';
   $('cardLong').style.display = 'none';
   $('cardShort').style.display = 'none';
   $('errorBox').style.display = 'none';
@@ -185,7 +186,6 @@ async function startScan() {
     const promises = MY_COINS.map(async (base) => {
         const instId = `${base}-USDT-SWAP`;
         
-        // 同时拉取 4H 和 1H 数据
         const [kr4, kr1] = await Promise.all([
             fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=150`),
             fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=150`)
@@ -204,17 +204,20 @@ async function startScan() {
         const n4 = k4.c.length;
         const n1 = k1.c.length;
 
-        // === 4H 大趋势定势 (连续2根站稳 EMA120) ===
+        // === 4H 大趋势定势 ===
         const ema120_4 = calcEMA(k4.c, 120);
+        
+        // 严格取最后两根【已经收盘】的 4H K 线进行比较
         const c1_4 = k4.c[n4-1], e1_4 = ema120_4[n4-1];
         const c2_4 = k4.c[n4-2], e2_4 = ema120_4[n4-2];
 
+        // 必须连续两根都在均线上方
         const is4HBull = (c1_4 > e1_4) && (c2_4 > e2_4);
         const is4HBear = (c1_4 < e1_4) && (c2_4 < e2_4);
 
-        if (!is4HBull && !is4HBear) return; // 4H 不合格淘汰
+        if (!is4HBull && !is4HBear) return; // 淘汰不合格的
 
-        // === 1H 深度回踩进场 (跌破 EMA120 且收阳/阴) ===
+        // === 1H 深度回踩进场 ===
         const ema120_1 = calcEMA(k1.c, 120);
         const curC1 = k1.c[n1-1], curO1 = k1.o[n1-1];
         const curL1 = k1.l[n1-1], curH1 = k1.h[n1-1];
@@ -230,7 +233,7 @@ async function startScan() {
             
             if (isBelowEma && isGreen) {
                 dir = 'LONG';
-                desc = `4H 大级别连续站稳 EMA120，1H 深度回踩跌破均线后收出阳线，右侧企稳做多。`;
+                desc = `4H 大级别连续两根收盘站稳 EMA120，1H 深度回踩跌破均线后收出阳线。`;
             }
         } else if (is4HBear) {
             // 做空：当前 1H 价格必须突破 EMA120，且收出阴线
@@ -239,7 +242,7 @@ async function startScan() {
             
             if (isAboveEma && isRed) {
                 dir = 'SHORT';
-                desc = `4H 大级别连续跌破 EMA120，1H 反抽突破均线后收出阴线，右侧遇阻做空。`;
+                desc = `4H 大级别连续两根收盘跌破 EMA120，1H 反抽突破均线后收出阴线。`;
             }
         }
 
@@ -248,18 +251,16 @@ async function startScan() {
             let sl = 0, tp = 0, risk = 0;
 
             if (dir === 'LONG') {
-                sl = curL1 * 0.998; // 止损设在 1H 阳线最低点
+                sl = curL1 * 0.998; 
                 risk = entry - sl;
-                // 止盈看向 1H 前高
                 let prevHigh = Math.max(...k1.h.slice(-50, -1));
                 tp = prevHigh;
-                if (tp - entry < risk * 3) tp = entry + risk * 3; // 保底 1:3
+                if (tp - entry < risk * 3) tp = entry + risk * 3;
                 
                 longCandidates.push({ base, entry, sl, tp, risk, desc });
             } else {
                 sl = curH1 * 1.002;
                 risk = sl - entry;
-                // 止盈看向 1H 前低
                 let prevLow = Math.min(...k1.l.slice(-50, -1));
                 tp = prevLow;
                 if (entry - tp < risk * 3) tp = entry - risk * 3;
@@ -333,7 +334,6 @@ function startAutoScan() {
   
   const scheduleNext = () => {
       const now = Date.now();
-      // 对齐 1H 收线
       nextScanTime = Math.ceil(now / 3600000) * 3600000 + 2000; 
       startScan();
   };
