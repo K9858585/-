@@ -3,24 +3,25 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H绝对碾压 + 1H深踩进场 (严苛版)</title>
+<title>4H建池 + 1H雷达狙击 (v377)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
 h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex;justify-content:center;align-items:center;gap:8px}
-.btn{display:block;width:100%;padding:15px;margin-bottom:15px;border-radius:10px;border:none;font-size:16px;font-weight:700;cursor:pointer;transition:opacity 0.2s;background:#ff9f0a;color:#000;box-shadow:0 4px 15px rgba(255,159,10,0.3)}
+.btn{display:block;width:100%;padding:15px;margin-bottom:10px;border-radius:10px;border:none;font-size:16px;font-weight:700;cursor:pointer;transition:opacity 0.2s;background:#ff9f0a;color:#000;box-shadow:0 4px 15px rgba(255,159,10,0.3)}
 .btn:active{opacity:0.7}
 .btn.stop{background:#f85149;color:#fff}
+.btn.sec{background:#238636;color:#fff;box-shadow:0 4px 15px rgba(35,134,54,0.3)}
 .sp{display:inline-block;width:16px;height:16px;border:2px solid #30363d;border-top-color:#ff9f0a;border-radius:50%;animation:r .8s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes r{to{transform:rotate(360deg)}}
 
-/* 进度条 */
-.progress-wrap { background: #30363d; border-radius: 10px; height: 6px; margin-bottom: 10px; overflow: hidden; display: none; }
-.progress-bar { height: 100%; width: 0%; background: #3fb950; transition: width 0.1s; }
-.timer-bar { background: #1e2532; padding: 10px; border-radius: 8px; text-align: center; font-size: 14px; font-weight: bold; color: #ff9f0a; margin-bottom: 15px; display: none; border: 1px solid #30363d; }
+.status-bar { background: #1e2532; padding: 12px; border-radius: 8px; font-size: 13px; margin-bottom: 15px; border: 1px solid #30363d; line-height: 1.6;}
+.status-bar span { color: #ff9f0a; font-weight: bold; }
 .error-box { background: rgba(248,81,73,.15); border: 1px solid #f85149; color: #f85149; padding: 15px; border-radius: 10px; text-align: center; font-weight: bold; margin-bottom: 15px; display: none; }
 
-/* 结果卡片 */
+.progress-wrap { background: #30363d; border-radius: 10px; height: 6px; margin-bottom: 15px; overflow: hidden; display: none; }
+.progress-bar { height: 100%; width: 0%; background: #3fb950; transition: width 0.1s; }
+
 .card{background:#161b22;border:2px solid #30363d;border-radius:14px;padding:20px;margin-bottom:15px;position:relative;box-shadow:0 0 25px rgba(255,159,10,0.15);animation:pop 0.3s ease-out;display:none;}
 .card.L{border-color:#3fb950;}
 .card.S{border-color:#f85149;}
@@ -47,24 +48,21 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H实体绝对碾压 + 1H进场</h2>
+<h2>⚡ 4H建池 + 1H雷达狙击</h2>
 
-<button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 1H 自动巡航</button>
-
-<div class="progress-wrap" id="progressWrap">
-    <div class="progress-bar" id="progressBar"></div>
-</div>
-<div class="timer-bar" id="timerBar">
-    距离下次 1H 收线扫描: <span id="countdown">--:--</span>
+<div class="status-bar">
+    <div>雷达池状态：<span id="poolCount">多头 0 个 / 空头 0 个</span></div>
+    <div>当前动作：<span id="statusText">等待启动</span></div>
 </div>
 
-<div class="error-box" id="errorBox">
-    ⚠️ 网络请求超时，请检查网络或刷新重试！
-</div>
+<button class="btn" id="btnRun" onclick="startAutoScan()">⏱️ 开启全自动巡航 (4H+1H)</button>
+<button class="btn sec" id="btnPool" onclick="scan4H()">🔄 手动强制刷新 4H 池</button>
 
-<!-- 多头 -->
+<div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
+<div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
+
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 强势多头 (深踩反弹)</div>
+  <div class="crown L">🟢 雷达狙击 (做多)</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -80,9 +78,8 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
   <div class="reason" id="longReasons"></div>
 </div>
 
-<!-- 空头 -->
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 强势空头 (反抽遇阻)</div>
+  <div class="crown S">🔴 雷达狙击 (做空)</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -110,8 +107,11 @@ const MY_COINS = [
     "BCH", "PUMP", "FIL", "WLD", "TSLA", "LINK", "KAT", "RIVER", "INTC", "LIT"
 ];
 
+let longPool = []; 
+let shortPool = []; 
 let isRunning = false;
-let countdownTimer = null;
+let timer4H = null;
+let timer1H = null;
 let audioCtx = null;
 
 function playAlert(){
@@ -164,210 +164,192 @@ function parseK(d){
   return{o,h,l,c,t};
 }
 
-async function startScan() {
+// ================= 1. 建立 4H 宏观池 =================
+async function scan4H() {
   if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   if(audioCtx.state === 'suspended') audioCtx.resume();
 
-  const btn = $('btnRun');
-  btn.innerHTML = '<span class="sp"></span>绝对碾压形态扫描中...</span>';
-  $('cardLong').style.display = 'none';
-  $('cardShort').style.display = 'none';
-  $('errorBox').style.display = 'none';
+  $('statusText').innerText = "正在深挖 4H 绝对趋势...";
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
-
-  let longCandidates = [];
-  let shortCandidates = [];
-  let done = 0;
-  let failCount = 0;
+  $('errorBox').style.display = 'none';
+  longPool = []; shortPool = [];
+  
+  let done = 0, fail = 0;
   const now = Date.now();
 
   try {
     const promises = MY_COINS.map(async (base) => {
         const instId = `${base}-USDT-SWAP`;
-        
-        const [kr4, kr1] = await Promise.all([
-            fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=150`),
-            fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=150`)
-        ]);
-
+        const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=150`);
         done++;
         $('progressBar').style.width = `${Math.round((done/MY_COINS.length)*100)}%`;
 
-        if (kr4.err || kr1.err || !kr4.data || !kr1.data || kr4.data.length < 130 || kr1.data.length < 130) {
-            failCount++;
-            return;
-        }
+        if (kr.err || !kr.data || kr.data.length < 130) { fail++; return; }
 
-        const k4 = parseK(kr4.data);
-        const k1 = parseK(kr1.data);
-        const n4 = k4.c.length;
-        const n1 = k1.c.length;
+        const k = parseK(kr.data);
+        const n = k.c.length;
+        const ema120 = calcEMA(k.c, 120);
 
-        // === 4H 绝对碾压判定 ===
-        const ema120_4 = calcEMA(k4.c, 120);
-        
-        // 防 API 脏数据，确认这根 4H 肯定收完了
-        if (now - k4.t[n4-1] < 4 * 3600000) return;
+        if (now - k.t[n-1] < 4 * 3600000) return; // 防脏数据
 
-        const c1_4 = k4.c[n4-1], l1_4 = k4.l[n4-1], e1_4 = ema120_4[n4-1];
-        const c2_4 = k4.c[n4-2], l2_4 = k4.l[n4-2], e2_4 = ema120_4[n4-2];
+        const c1 = k.c[n-1], l1 = k.l[n-1], h1 = k.h[n-1], e1 = ema120[n-1];
+        const c2 = k.c[n-2], l2 = k.l[n-2], h2 = k.h[n-2], e2 = ema120[n-2];
+        const c5 = k.c[n-5], e5 = ema120[n-5];
 
-        // 铁锁1：实体偏离度必须大于 0.2%（防止均线粘合骗炮）
-        const dist1 = (c1_4 - e1_4) / e1_4;
-        const dist2 = (c2_4 - e2_4) / e2_4;
+        const dist1 = (c1 - e1) / e1;
+        const dist2 = (c2 - e2) / e2;
 
-        // 铁锁2：连下影线都在均线上方（如你的 SPCX 图）
-        const is4HBull = (dist1 > 0.002 && l1_4 > e1_4) && (dist2 > 0.002 && l2_4 > e2_4);
-        // 铁锁3：空头连上影线都在均线下方（如你的 SNDK 图）
-        const is4HBear = (dist1 < -0.002 && k4.h[n4-1] < e1_4) && (dist2 < -0.002 && k4.h[n4-2] < e2_4);
+        // 4H 严格多头碾压
+        const is4HBull = (dist1 > 0.003 && l1 > e1) && (dist2 > 0.003 && l2 > e2) && (c5 <= e5 * 1.005);
+        // 4H 严格空头碾压
+        const is4HBear = (dist1 < -0.003 && h1 < e1) && (dist2 < -0.003 && h2 < e2) && (c5 >= e5 * 0.995);
 
-        if (!is4HBull && !is4HBear) return; 
-
-        // === 1H 深踩进场 ===
-        const ema120_1 = calcEMA(k1.c, 120);
-        const curC1 = k1.c[n1-1], curO1 = k1.o[n1-1];
-        const curL1 = k1.l[n1-1], curH1 = k1.h[n1-1];
-        const e120_1_cur = ema120_1[n1-1];
-
-        let dir = null;
-        let desc = '';
-
-        if (is4HBull) {
-            // 1H 深踩，且收阳
-            if (curC1 < e120_1_cur && curC1 > curO1) {
-                dir = 'LONG';
-                desc = `4H 实体与影线全部绝对碾压 EMA120，1H 深度洗盘后收出阳线。`;
-            }
-        } else if (is4HBear) {
-            // 1H 反抽，且收阴
-            if (curC1 > e120_1_cur && curC1 < curO1) {
-                dir = 'SHORT';
-                desc = `4H 实体与影线全部被 EMA120 绝对压制，1H 反抽诱多后收出阴线。`;
-            }
-        }
-
-        if (dir) {
-            const entry = curC1;
-            let sl = 0, tp = 0, risk = 0;
-
-            if (dir === 'LONG') {
-                sl = curL1 * 0.998; 
-                risk = entry - sl;
-                let prevHigh = Math.max(...k1.h.slice(-50, -1));
-                tp = prevHigh;
-                if (tp - entry < risk * 3) tp = entry + risk * 3;
-                longCandidates.push({ base, entry, sl, tp, risk, desc });
-            } else {
-                sl = curH1 * 1.002;
-                risk = sl - entry;
-                let prevLow = Math.min(...k1.l.slice(-50, -1));
-                tp = prevLow;
-                if (entry - tp < risk * 3) tp = entry - risk * 3;
-                shortCandidates.push({ base, entry, sl, tp, risk, desc });
-            }
-        }
+        if (is4HBull) longPool.push(base);
+        else if (is4HBear) shortPool.push(base);
     });
 
     await Promise.all(promises);
-
     $('progressWrap').style.display = 'none';
 
-    if (failCount >= 45) {
-        $('errorBox').style.display = 'block';
-        return;
-    }
+    if (fail >= 45) { $('errorBox').style.display = 'block'; return; }
 
-    // 渲染多头
-    if (longCandidates.length > 0) {
-        $('cardLong').style.display = 'block';
-        const best = longCandidates[0];
-        $('longCoin').innerText = best.base;
-        $('longEntry').innerText = px(best.entry);
-        $('longSL').innerText = px(best.sl);
-        $('longTP').innerText = px(best.tp);
-        $('longRR').innerText = `1 : ${(Math.abs(best.tp - best.entry) / best.risk).toFixed(1)}`;
-        $('longReasons').innerHTML = `<b>形态解析：</b> ${best.desc}`;
-        playAlert();
-    } else {
-        $('cardLong').style.display = 'block';
-        $('longCoin').innerText = "暂无";
-        $('longReasons').innerHTML = "严格按照影线碾压标准，暂无符合条件的做多信号。";
-        $('longEntry').innerText = "--"; $('longSL').innerText = "--"; $('longTP').innerText = "--"; $('longRR').innerText = "--";
-    }
-
-    // 渲染空头
-    if (shortCandidates.length > 0) {
-        $('cardShort').style.display = 'block';
-        const best = shortCandidates[0];
-        $('shortCoin').innerText = best.base;
-        $('shortEntry').innerText = px(best.entry);
-        $('shortSL').innerText = px(best.sl);
-        $('shortTP').innerText = px(best.tp);
-        $('shortRR').innerText = `1 : ${(Math.abs(best.tp - best.entry) / best.risk).toFixed(1)}`;
-        $('shortReasons').innerHTML = `<b>形态解析：</b> ${best.desc}`;
-        playAlert();
-    } else {
-        $('cardShort').style.display = 'block';
-        $('shortCoin').innerText = "暂无";
-        $('shortReasons').innerHTML = "严格按照影线碾压标准，暂无符合条件的做空信号。";
-        $('shortEntry').innerText = "--"; $('shortSL').innerText = "--"; $('shortTP').innerText = "--"; $('shortRR').innerText = "--";
-    }
-
+    $('poolCount').innerText = `多头 ${longPool.length} 个 / 空头 ${shortPool.length} 个`;
+    $('statusText').innerText = `4H 建池完成，雷达已开启！`;
+    
+    // 建池完成后，立即调用一次 1H 雷达，看看现在的池子里有没有能进的
+    scan1H();
   } catch (e) {
     $('progressWrap').style.display = 'none';
     $('errorBox').style.display = 'block';
-  } finally {
-    btn.innerHTML = isRunning ? '🛑 停止自动巡航' : '⏱️ 开启 1H 自动巡航';
   }
 }
 
-let nextScanTime = 0;
+// ================= 2. 1H 雷达盯盘 =================
+async function scan1H() {
+  if (longPool.length === 0 && shortPool.length === 0) {
+    $('statusText').innerText = "雷达池为空，等待下一次 4H 刷新...";
+    return;
+  }
+
+  $('statusText').innerText = "雷达扫描池内标的中...";
+  $('cardLong').style.display = 'none';
+  $('cardShort').style.display = 'none';
+
+  let longCandidates = [];
+  let shortCandidates = [];
+  let allBases = [...longPool, ...shortPool];
+
+  for (let base of allBases) {
+      const instId = `${base}-USDT-SWAP`;
+      const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=50`);
+      if (kr.err || !kr.data || kr.data.length < 30) continue;
+
+      const k = parseK(kr.data);
+      const n = k.c.length;
+      const ema120 = calcEMA(k.c, 120);
+      
+      const curC = k.c[n-1], curO = k.o[n-1];
+      const curL = k.l[n-1], curH = k.h[n-1];
+      const e120_cur = ema120[n-1];
+
+      const bodyLen = Math.abs(curC - curO);
+      const totalLen = curH - curL;
+
+      const isLongPool = longPool.includes(base);
+
+      if (isLongPool) {
+          // 做多：跌破均线后收阳反包
+          if (curC < e120_cur && curC > curO && bodyLen > totalLen * 0.4) {
+              const entry = curC;
+              const sl = curL * 0.998;
+              const risk = entry - sl;
+              let tp = Math.max(...k.h.slice(-50, -1));
+              if (tp - entry < risk * 3) tp = entry + risk * 3;
+              
+              longCandidates.push({ base, entry, sl, tp, risk });
+          }
+      } else {
+          // 做空：突破均线后收阴反包
+          if (curC > e120_cur && curC < curO && bodyLen > totalLen * 0.4) {
+              const entry = curC;
+              const sl = curH * 1.002;
+              const risk = sl - entry;
+              let tp = Math.min(...k.l.slice(-50, -1));
+              if (entry - tp < risk * 3) tp = entry - risk * 3;
+              
+              shortCandidates.push({ base, entry, sl, tp, risk });
+          }
+      }
+  }
+
+  // 渲染多头
+  if (longCandidates.length > 0) {
+      $('cardLong').style.display = 'block';
+      const best = longCandidates[0];
+      $('longCoin').innerText = best.base;
+      $('longEntry').innerText = px(best.entry);
+      $('longSL').innerText = px(best.sl);
+      $('longTP').innerText = px(best.tp);
+      $('longRR').innerText = `1 : ${(Math.abs(best.tp - best.entry) / best.risk).toFixed(1)}`;
+      $('longReasons').innerHTML = `<b>雷达锁定：</b> 该币在 4H 绝对多头池中，且 1H 成功深踩收阳。`;
+      playAlert();
+  } else {
+      $('cardLong').style.display = 'block';
+      $('longCoin').innerText = "暂无";
+      $('longEntry').innerText = "--"; $('longSL').innerText = "--"; $('longTP').innerText = "--"; $('longRR').innerText = "--";
+      $('longReasons').innerHTML = `池内多头标的暂无 1H 进场点。`;
+  }
+
+  // 渲染空头
+  if (shortCandidates.length > 0) {
+      $('cardShort').style.display = 'block';
+      const best = shortCandidates[0];
+      $('shortCoin').innerText = best.base;
+      $('shortEntry').innerText = px(best.entry);
+      $('shortSL').innerText = px(best.sl);
+      $('shortTP').innerText = px(best.tp);
+      $('shortRR').innerText = `1 : ${(Math.abs(best.tp - best.entry) / best.risk).toFixed(1)}`;
+      $('shortReasons').innerHTML = `<b>雷达锁定：</b> 该币在 4H 绝对空头池中，且 1H 成功反抽收阴。`;
+      playAlert();
+  } else {
+      $('cardShort').style.display = 'block';
+      $('shortCoin').innerText = "暂无";
+      $('shortEntry').innerText = "--"; $('shortSL').innerText = "--"; $('shortTP').innerText = "--"; $('shortRR').innerText = "--";
+      $('shortReasons').innerHTML = `池内空头标的暂无 1H 进场点。`;
+  }
+}
+
+// ================= 3. 定时器控制 =================
 function startAutoScan() {
   const btn = $('btnRun');
-  const timerBar = $('timerBar');
+  if (isRunning) {
+      isRunning = false;
+      clearInterval(timer4H); clearInterval(timer1H);
+      btn.innerText = '⏱️ 开启全自动巡航 (4H+1H)';
+      btn.classList.remove('stop');
+      $('statusText').innerText = "自动巡航已停止";
+      return;
+  }
+
   isRunning = true;
   btn.innerText = '🛑 停止自动巡航';
   btn.classList.add('stop');
-  timerBar.style.display = 'block';
-  
-  const scheduleNext = () => {
-      const now = Date.now();
-      nextScanTime = Math.ceil(now / 3600000) * 3600000 + 2000; 
-      startScan();
-  };
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
 
-  scheduleNext();
+  // 立即执行一次 4H 扫描建池
+  scan4H();
 
-  if (countdownTimer) clearInterval(countdownTimer);
-  countdownTimer = setInterval(() => {
-      const left = Math.max(0, nextScanTime - Date.now());
-      const m = Math.floor(left / 60000);
-      const s = Math.floor((left % 60000) / 1000);
-      $('countdown').innerText = `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+  // 每 4 小时刷新一次池子
+  timer4H = setInterval(() => { scan4H(); }, 4 * 3600000);
 
-      if (left <= 0) {
-          scheduleNext();
-      }
-  }, 1000);
+  // 每 1 小时盯一次池子
+  timer1H = setInterval(() => { scan1H(); }, 1 * 3600000);
 }
 
-function toggleAuto() {
-  const btn = $('btnRun');
-  const timerBar = $('timerBar');
-  
-  if (isRunning) {
-    isRunning = false;
-    clearInterval(countdownTimer);
-    btn.innerText = '⏱️ 开启 1H 自动巡航';
-    btn.classList.remove('stop');
-    timerBar.style.display = 'none';
-  } else {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    startAutoScan();
-  }
-}
+$('btnRun').onclick = startAutoScan;
+$('btnPool').onclick = scan4H;
 </script>
 </body>
 </html>
