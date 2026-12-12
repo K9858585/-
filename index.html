@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H连续3根定势 + 1H雷达 (极简版)</title>
+<title>4H标的筛选 + 1H雷达进场</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -44,23 +44,42 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 .reason{background:#0d1117;padding:15px;border-radius:10px;border:1px solid #30363d;font-size:13px;line-height:1.6;color:#c9d1d9;}
 .reason b{color:#fff;}
+
+/* 池子列表样式 */
+.pool-box { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 15px; margin-bottom: 15px; display: none; }
+.pool-title { font-size: 14px; font-weight: bold; margin-bottom: 10px; border-bottom: 1px dashed #30363d; padding-bottom: 5px; }
+.pool-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.pool-tag { font-size: 13px; padding: 4px 8px; border-radius: 6px; background: #0d1117; border: 1px solid #30363d; font-weight: bold; }
+.pool-tag.L { color: #3fb950; border-color: rgba(63,185,80,0.3); }
+.pool-tag.S { color: #f85149; border-color: rgba(248,81,73,0.3); }
 </style>
 </head>
 <body>
 
-<h2>⚡ 4H连续3根定势 + 1H雷达</h2>
+<h2>⚡ 4H筛选 + 1H雷达</h2>
 
 <div class="status-bar">
     <div>雷达池状态：<span id="poolCount">多头 0 个 / 空头 0 个</span></div>
     <div>当前动作：<span id="statusText">等待启动</span></div>
 </div>
 
-<button class="btn" id="btnRun" onclick="startAutoScan()">⏱️ 开启全自动巡航 (4H+1H)</button>
-<button class="btn sec" id="btnPool" onclick="scan4H()">🔄 手动强制刷新 4H 池</button>
+<button class="btn" id="btnPool" onclick="scan4H()">📊 第一步：筛选 4H 标的</button>
+<button class="btn sec" id="btnRadar" onclick="scan1H()">🎯 第二步：1H 雷达进场</button>
+<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:20px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启全自动巡航 (4H+1H)</button>
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
+<!-- 显示池子列表 -->
+<div class="pool-box" id="poolBox">
+    <div class="pool-title" style="color:#3fb950;">🟢 4H 多头池 (实体连续3根在上)</div>
+    <div class="pool-tags" id="longPoolTags"></div>
+    
+    <div class="pool-title" style="color:#f85149; margin-top:15px;">🔴 4H 空头池 (实体连续3根在下)</div>
+    <div class="pool-tags" id="shortPoolTags"></div>
+</div>
+
+<!-- 多头进场卡片 -->
 <div id="cardLong" class="card L">
   <div class="crown L">🟢 雷达狙击 (做多)</div>
   <div class="coin-head">
@@ -78,6 +97,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
   <div class="reason" id="longReasons"></div>
 </div>
 
+<!-- 空头进场卡片 -->
 <div id="cardShort" class="card S">
   <div class="crown S">🔴 雷达狙击 (做空)</div>
   <div class="coin-head">
@@ -173,8 +193,8 @@ async function scan4H() {
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
   $('errorBox').style.display = 'none';
-  longPool = []; shortPool = [];
   
+  longPool = []; shortPool = [];
   let done = 0, fail = 0;
   const now = Date.now();
 
@@ -211,10 +231,34 @@ async function scan4H() {
 
     if (fail >= 45) { $('errorBox').style.display = 'block'; return; }
 
+    // 更新状态栏和列表
     $('poolCount').innerText = `多头 ${longPool.length} 个 / 空头 ${shortPool.length} 个`;
-    $('statusText').innerText = `4H 极简建池完成，雷达已开启！`;
+    $('statusText').innerText = `4H 筛选完毕，请点击第二步雷达进场`;
     
-    scan1H();
+    $('poolBox').style.display = 'block';
+    
+    // 渲染多头标签
+    let longHtml = '';
+    if (longPool.length > 0) {
+        longPool.forEach(base => {
+            longHtml += `<span class="pool-tag L">${base}</span>`;
+        });
+    } else {
+        longHtml = '<span style="color:#8b949e; font-size:12px;">暂无符合的标的</span>';
+    }
+    $('longPoolTags').innerHTML = longHtml;
+
+    // 渲染空头标签
+    let shortHtml = '';
+    if (shortPool.length > 0) {
+        shortPool.forEach(base => {
+            shortHtml += `<span class="pool-tag S">${base}</span>`;
+        });
+    } else {
+        shortHtml = '<span style="color:#8b949e; font-size:12px;">暂无符合的标的</span>';
+    }
+    $('shortPoolTags').innerHTML = shortHtml;
+
   } catch (e) {
     $('progressWrap').style.display = 'none';
     $('errorBox').style.display = 'block';
@@ -224,7 +268,7 @@ async function scan4H() {
 // ================= 2. 1H 雷达盯盘 =================
 async function scan1H() {
   if (longPool.length === 0 && shortPool.length === 0) {
-    $('statusText').innerText = "雷达池为空，等待下一次 4H 刷新...";
+    alert("请先点击【筛选 4H 标的】建池！");
     return;
   }
 
@@ -249,9 +293,6 @@ async function scan1H() {
       const curL = k.l[n-1], curH = k.h[n-1];
       const e120_cur = ema120[n-1];
 
-      const bodyLen = Math.abs(curC - curO);
-      const totalLen = curH - curL;
-
       const isLongPool = longPool.includes(base);
 
       if (isLongPool) {
@@ -262,7 +303,6 @@ async function scan1H() {
               const risk = entry - sl;
               let tp = Math.max(...k.h.slice(-50, -1));
               if (tp - entry < risk * 3) tp = entry + risk * 3;
-              
               longCandidates.push({ base, entry, sl, tp, risk });
           }
       } else {
@@ -273,7 +313,6 @@ async function scan1H() {
               const risk = sl - entry;
               let tp = Math.min(...k.l.slice(-50, -1));
               if (entry - tp < risk * 3) tp = entry - risk * 3;
-              
               shortCandidates.push({ base, entry, sl, tp, risk });
           }
       }
@@ -315,8 +354,8 @@ async function scan1H() {
   }
 }
 
-function startAutoScan() {
-  const btn = $('btnRun');
+function toggleAuto() {
+  const btn = $('btnAuto');
   if (isRunning) {
       isRunning = false;
       clearInterval(timer4H); clearInterval(timer1H);
@@ -337,8 +376,8 @@ function startAutoScan() {
   timer1H = setInterval(() => { scan1H(); }, 1 * 3600000);
 }
 
-$('btnRun').onclick = startAutoScan;
 $('btnPool').onclick = scan4H;
+$('btnRadar').onclick = scan1H;
 </script>
 </body>
 </html>
