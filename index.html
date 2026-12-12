@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H建池 + 1H雷达狙击 (v377)</title>
+<title>4H连续3根定势 + 1H雷达 (极简版)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -48,7 +48,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H建池 + 1H雷达狙击</h2>
+<h2>⚡ 4H连续3根定势 + 1H雷达</h2>
 
 <div class="status-bar">
     <div>雷达池状态：<span id="poolCount">多头 0 个 / 空头 0 个</span></div>
@@ -164,12 +164,12 @@ function parseK(d){
   return{o,h,l,c,t};
 }
 
-// ================= 1. 建立 4H 宏观池 =================
+// ================= 1. 建立 4H 宏观池 (极简版) =================
 async function scan4H() {
   if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   if(audioCtx.state === 'suspended') audioCtx.resume();
 
-  $('statusText').innerText = "正在深挖 4H 绝对趋势...";
+  $('statusText').innerText = "正在建立 4H 极简池...";
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
   $('errorBox').style.display = 'none';
@@ -193,17 +193,14 @@ async function scan4H() {
 
         if (now - k.t[n-1] < 4 * 3600000) return; // 防脏数据
 
-        const c1 = k.c[n-1], l1 = k.l[n-1], h1 = k.h[n-1], e1 = ema120[n-1];
-        const c2 = k.c[n-2], l2 = k.l[n-2], h2 = k.h[n-2], e2 = ema120[n-2];
-        const c5 = k.c[n-5], e5 = ema120[n-5];
+        // 取最近 3 根已收盘的 4H K 线
+        const c1 = k.c[n-1], e1 = ema120[n-1];
+        const c2 = k.c[n-2], e2 = ema120[n-2];
+        const c3 = k.c[n-3], e3 = ema120[n-3];
 
-        const dist1 = (c1 - e1) / e1;
-        const dist2 = (c2 - e2) / e2;
-
-        // 4H 严格多头碾压
-        const is4HBull = (dist1 > 0.003 && l1 > e1) && (dist2 > 0.003 && l2 > e2) && (c5 <= e5 * 1.005);
-        // 4H 严格空头碾压
-        const is4HBear = (dist1 < -0.003 && h1 < e1) && (dist2 < -0.003 && h2 < e2) && (c5 >= e5 * 0.995);
+        // 核心极简判定：连续 3 根在均线之上 / 之下
+        const is4HBull = (c1 > e1) && (c2 > e2) && (c3 > e3);
+        const is4HBear = (c1 < e1) && (c2 < e2) && (c3 < e3);
 
         if (is4HBull) longPool.push(base);
         else if (is4HBear) shortPool.push(base);
@@ -215,9 +212,8 @@ async function scan4H() {
     if (fail >= 45) { $('errorBox').style.display = 'block'; return; }
 
     $('poolCount').innerText = `多头 ${longPool.length} 个 / 空头 ${shortPool.length} 个`;
-    $('statusText').innerText = `4H 建池完成，雷达已开启！`;
+    $('statusText').innerText = `4H 极简建池完成，雷达已开启！`;
     
-    // 建池完成后，立即调用一次 1H 雷达，看看现在的池子里有没有能进的
     scan1H();
   } catch (e) {
     $('progressWrap').style.display = 'none';
@@ -259,8 +255,8 @@ async function scan1H() {
       const isLongPool = longPool.includes(base);
 
       if (isLongPool) {
-          // 做多：跌破均线后收阳反包
-          if (curC < e120_cur && curC > curO && bodyLen > totalLen * 0.4) {
+          // 做多：跌破均线后收阳反包 (回踩)
+          if (curC < e120_cur && curC > curO) {
               const entry = curC;
               const sl = curL * 0.998;
               const risk = entry - sl;
@@ -270,8 +266,8 @@ async function scan1H() {
               longCandidates.push({ base, entry, sl, tp, risk });
           }
       } else {
-          // 做空：突破均线后收阴反包
-          if (curC > e120_cur && curC < curO && bodyLen > totalLen * 0.4) {
+          // 做空：突破均线后收阴反包 (反抽)
+          if (curC > e120_cur && curC < curO) {
               const entry = curC;
               const sl = curH * 1.002;
               const risk = sl - entry;
@@ -283,7 +279,7 @@ async function scan1H() {
       }
   }
 
-  // 渲染多头
+  // 渲染
   if (longCandidates.length > 0) {
       $('cardLong').style.display = 'block';
       const best = longCandidates[0];
@@ -292,7 +288,7 @@ async function scan1H() {
       $('longSL').innerText = px(best.sl);
       $('longTP').innerText = px(best.tp);
       $('longRR').innerText = `1 : ${(Math.abs(best.tp - best.entry) / best.risk).toFixed(1)}`;
-      $('longReasons').innerHTML = `<b>雷达锁定：</b> 该币在 4H 绝对多头池中，且 1H 成功深踩收阳。`;
+      $('longReasons').innerHTML = `<b>雷达锁定：</b> 该币在 4H 多头池中，且 1H 成功深踩收阳。`;
       playAlert();
   } else {
       $('cardLong').style.display = 'block';
@@ -301,7 +297,6 @@ async function scan1H() {
       $('longReasons').innerHTML = `池内多头标的暂无 1H 进场点。`;
   }
 
-  // 渲染空头
   if (shortCandidates.length > 0) {
       $('cardShort').style.display = 'block';
       const best = shortCandidates[0];
@@ -310,7 +305,7 @@ async function scan1H() {
       $('shortSL').innerText = px(best.sl);
       $('shortTP').innerText = px(best.tp);
       $('shortRR').innerText = `1 : ${(Math.abs(best.tp - best.entry) / best.risk).toFixed(1)}`;
-      $('shortReasons').innerHTML = `<b>雷达锁定：</b> 该币在 4H 绝对空头池中，且 1H 成功反抽收阴。`;
+      $('shortReasons').innerHTML = `<b>雷达锁定：</b> 该币在 4H 空头池中，且 1H 成功反抽收阴。`;
       playAlert();
   } else {
       $('cardShort').style.display = 'block';
@@ -320,7 +315,6 @@ async function scan1H() {
   }
 }
 
-// ================= 3. 定时器控制 =================
 function startAutoScan() {
   const btn = $('btnRun');
   if (isRunning) {
@@ -338,13 +332,8 @@ function startAutoScan() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   if (audioCtx.state === 'suspended') audioCtx.resume();
 
-  // 立即执行一次 4H 扫描建池
   scan4H();
-
-  // 每 4 小时刷新一次池子
   timer4H = setInterval(() => { scan4H(); }, 4 * 3600000);
-
-  // 每 1 小时盯一次池子
   timer1H = setInterval(() => { scan1H(); }, 1 * 3600000);
 }
 
