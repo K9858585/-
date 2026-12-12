@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H定势 + 1H深踩 (绝对收盘版)</title>
+<title>4H定势 + 1H深踩 (绝对严苛防骗版)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H定势 + 1H深踩 (绝对收盘版)</h2>
+<h2>⚡ 4H定势 + 1H深踩 (严苛版)</h2>
 
 <button class="btn" id="btnRun" onclick="toggleAuto()">⏱️ 开启 1H 自动巡航</button>
 
@@ -153,16 +153,16 @@ async function fetchOKX(path){
   }
 }
 
-// 核心修改：严格剔除未走完的 K 线
 function parseK(d){
-  const o=[],h=[],l=[],c=[];
-  // 过滤掉 confirm 不是 '1' 的 K 线，绝对只看已经收完盘的
+  const o=[],h=[],l=[],c=[],t=[];
+  // 必须过滤未收盘 K 线，并取出时间戳
   const closed=d.filter(x=>x[8]==='1').reverse();
   for(const x of closed){
+    t.push(parseInt(x[0])); // 开盘时间戳
     o.push(parseFloat(x[1]));h.push(parseFloat(x[2]));
     l.push(parseFloat(x[3]));c.push(parseFloat(x[4]));
   }
-  return{o,h,l,c};
+  return{o,h,l,c,t};
 }
 
 async function startScan() {
@@ -170,7 +170,7 @@ async function startScan() {
   if(audioCtx.state === 'suspended') audioCtx.resume();
 
   const btn = $('btnRun');
-  btn.innerHTML = '<span class="sp"></span>严格扫描已收盘 K 线中...</span>';
+  btn.innerHTML = '<span class="sp"></span>深度严苛扫描中...</span>';
   $('cardLong').style.display = 'none';
   $('cardShort').style.display = 'none';
   $('errorBox').style.display = 'none';
@@ -181,6 +181,7 @@ async function startScan() {
   let shortCandidates = [];
   let done = 0;
   let failCount = 0;
+  const now = Date.now();
 
   try {
     const promises = MY_COINS.map(async (base) => {
@@ -204,18 +205,21 @@ async function startScan() {
         const n4 = k4.c.length;
         const n1 = k1.c.length;
 
-        // === 4H 大趋势定势 ===
+        // === 4H 大趋势定势 (时间 + 极值双重铁锁) ===
         const ema120_4 = calcEMA(k4.c, 120);
         
-        // 严格取最后两根【已经收盘】的 4H K 线进行比较
-        const c1_4 = k4.c[n4-1], e1_4 = ema120_4[n4-1];
-        const c2_4 = k4.c[n4-2], e2_4 = ema120_4[n4-2];
+        const last4HTime = k4.t[n4-1];
+        // 铁锁1：这根 K 线必须距离现在超过 4 小时（排除 API 给的半截实时数据）
+        if (now - last4HTime < 4 * 3600000) return;
 
-        // 必须连续两根都在均线上方
-        const is4HBull = (c1_4 > e1_4) && (c2_4 > e2_4);
+        const c1_4 = k4.c[n4-1], l1_4 = k4.l[n4-1], e1_4 = ema120_4[n4-1];
+        const c2_4 = k4.c[n4-2], l2_4 = k4.l[n4-2], e2_4 = ema120_4[n4-2];
+
+        // 铁锁2：不仅收盘价在均线上，最低点也必须在均线上！
+        const is4HBull = (c1_4 > e1_4 && l1_4 > e1_4) && (c2_4 > e2_4 && l2_4 > e2_4);
         const is4HBear = (c1_4 < e1_4) && (c2_4 < e2_4);
 
-        if (!is4HBull && !is4HBear) return; // 淘汰不合格的
+        if (!is4HBull && !is4HBear) return; 
 
         // === 1H 深度回踩进场 ===
         const ema120_1 = calcEMA(k1.c, 120);
@@ -227,22 +231,20 @@ async function startScan() {
         let desc = '';
 
         if (is4HBull) {
-            // 做多：当前 1H 价格必须跌破 EMA120，且收出阳线
             const isBelowEma = curC1 < e120_1_cur;
             const isGreen = curC1 > curO1;
             
             if (isBelowEma && isGreen) {
                 dir = 'LONG';
-                desc = `4H 大级别连续两根收盘站稳 EMA120，1H 深度回踩跌破均线后收出阳线。`;
+                desc = `4H 两根K线连影线都稳在 EMA120 之上，1H 深度回踩跌破均线后收出阳线。`;
             }
         } else if (is4HBear) {
-            // 做空：当前 1H 价格必须突破 EMA120，且收出阴线
             const isAboveEma = curC1 > e120_1_cur;
             const isRed = curC1 < curO1;
             
             if (isAboveEma && isRed) {
                 dir = 'SHORT';
-                desc = `4H 大级别连续两根收盘跌破 EMA120，1H 反抽突破均线后收出阴线。`;
+                desc = `4H 两根K线彻底跌破 EMA120，1H 反抽突破均线后收出阴线。`;
             }
         }
 
@@ -293,7 +295,7 @@ async function startScan() {
     } else {
         $('cardLong').style.display = 'block';
         $('longCoin').innerText = "暂无";
-        $('longReasons').innerHTML = "固定池中暂无双共振做多信号。";
+        $('longReasons').innerHTML = "严苛过滤下，暂无符合条件的做多信号。";
         $('longEntry').innerText = "--"; $('longSL').innerText = "--"; $('longTP').innerText = "--"; $('longRR').innerText = "--";
     }
 
@@ -311,7 +313,7 @@ async function startScan() {
     } else {
         $('cardShort').style.display = 'block';
         $('shortCoin').innerText = "暂无";
-        $('shortReasons').innerHTML = "固定池中暂无双共振做空信号。";
+        $('shortReasons').innerHTML = "严苛过滤下，暂无符合条件的做空信号。";
         $('shortEntry').innerText = "--"; $('shortSL').innerText = "--"; $('shortTP').innerText = "--"; $('shortRR').innerText = "--";
     }
 
