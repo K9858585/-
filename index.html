@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>日线大势 + 1H金叉死叉 (前100池)</title>
+<title>日线定势 + 1H EMA20/60 交叉狙击 (前100池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -33,7 +33,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 日线大势 + 1H交叉狙击</h2>
+<h2>⚡ 日线大势 + 1H 20/60交叉</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -41,16 +41,16 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前100币种 (日线+1H)</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前100币种</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:20px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 1H 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
 <div class="pool-box" id="poolBox">
-    <div class="pool-title" style="color:#3fb950;">🟢 日线多头 + 1H金叉</div>
+    <div class="pool-title" style="color:#3fb950;">🟢 日线多头 + 1H金叉 (20穿60)</div>
     <div class="pool-tags" id="longPoolTags" style="margin-bottom:15px;"></div>
     
-    <div class="pool-title" style="color:#f85149;">🔴 日线空头 + 1H死叉</div>
+    <div class="pool-title" style="color:#f85149;">🔴 日线空头 + 1H死叉 (20穿60)</div>
     <div class="pool-tags" id="shortPoolTags"></div>
 </div>
 
@@ -136,7 +136,7 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    $('statusText').innerText = "双重周期并发扫描中...";
+    $('statusText').innerText = "双周期并发扫描中...";
 
     await asyncPool(10, top100, async (base) => {
         const instId = `${base}-USDT-SWAP`;
@@ -158,7 +158,7 @@ async function startScan() {
         const k1D = parseK(kr1D.data);
         const k1H = parseK(kr1H.data);
         
-        // === 1. 日线大趋势定生死 ===
+        // === 1. 日线大趋势定生死 (EMA120) ===
         const ema120_1D = calcEMA(k1D.c, 120);
         const n1D = k1D.c.length;
 
@@ -170,34 +170,33 @@ async function startScan() {
             if (k1D.c[n1D-i] > ema120_1D[n1D-i]) is1DBear = false;
         }
 
-        // 如果日线既不是连续3天多头，也不是连续3天空头，直接淘汰
-        if (!is1DBull && !is1DBear) return;
+        if (!is1DBull && !is1DBear) return; // 趋势不合格淘汰
 
-        // === 2. 1H 级别找金叉/死叉 ===
-        const ema30_1H = calcEMA(k1H.c, 30);
-        const ema120_1H = calcEMA(k1H.c, 120);
+        // === 2. 1H 级别找 EMA20 / EMA60 交叉 ===
+        const ema20_1H = calcEMA(k1H.c, 20);
+        const ema60_1H = calcEMA(k1H.c, 60);
         const n1H = k1H.c.length;
 
-        const e30_cur = ema30_1H[n1H-1], e120_cur = ema120_1H[n1H-1];
-        const e30_prev = ema30_1H[n1H-2], e120_prev = ema120_1H[n1H-2];
+        const e20_cur = ema20_1H[n1H-1], e60_cur = ema60_1H[n1H-1];
+        const e20_prev = ema20_1H[n1H-2], e60_prev = ema60_1H[n1H-2];
 
         // 刚刚金叉 / 即将金叉
-        const isJustGolden = (e30_prev <= e120_prev) && (e30_cur > e120_cur);
-        const distGolden = Math.abs(e30_cur - e120_cur) / e120_cur;
-        const isNearGolden = (e30_cur < e120_cur) && (distGolden < 0.0015); // 距离小于 0.15%
+        const isJustGolden = (e20_prev <= e60_prev) && (e20_cur > e60_cur);
+        const distGolden = Math.abs(e20_cur - e60_cur) / e60_cur;
+        const isNearGolden = (e20_cur < e60_cur) && (distGolden < 0.0015); // 距离小于 0.15%
 
         // 刚刚死叉 / 即将死叉
-        const isJustDead = (e30_prev >= e120_prev) && (e30_cur < e120_cur);
-        const distDead = Math.abs(e30_cur - e120_cur) / e120_cur;
-        const isNearDead = (e30_cur > e120_cur) && (distDead < 0.0015);
+        const isJustDead = (e20_prev >= e60_prev) && (e20_cur < e60_cur);
+        const distDead = Math.abs(e20_cur - e60_cur) / e60_cur;
+        const isNearDead = (e20_cur > e60_cur) && (distDead < 0.0015);
 
         // === 3. 共振匹配 ===
-        // 日线是多头，且 1H 出现金叉（刚刚或即将）
+        // 日线是多头，且 1H 出现金叉
         if (is1DBull && (isJustGolden || isNearGolden)) {
             longCandidates.push({ base, type: isJustGolden ? '刚刚金叉' : '即将金叉' });
         }
         
-        // 日线是空头，且 1H 出现死叉（刚刚或即将）
+        // 日线是空头，且 1H 出现死叉
         if (is1DBear && (isJustDead || isNearDead)) {
             shortCandidates.push({ base, type: isJustDead ? '刚刚死叉' : '即将死叉' });
         }
