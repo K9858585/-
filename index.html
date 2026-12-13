@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>前100池 1H EMA30/120 金叉死叉</title>
+<title>日线大势 + 1H金叉死叉 (前100池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -33,7 +33,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 前100池 1H 金叉死叉</h2>
+<h2>⚡ 日线大势 + 1H交叉狙击</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -41,22 +41,21 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 实时扫描前100币种</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前100币种 (日线+1H)</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:20px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 1H 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
 <div class="pool-box" id="poolBox">
-    <div class="pool-title" style="color:#3fb950;">🟢 多头信号 (刚刚/即将金叉)</div>
+    <div class="pool-title" style="color:#3fb950;">🟢 日线多头 + 1H金叉</div>
     <div class="pool-tags" id="longPoolTags" style="margin-bottom:15px;"></div>
     
-    <div class="pool-title" style="color:#f85149;">🔴 空头信号 (刚刚/即将死叉)</div>
+    <div class="pool-title" style="color:#f85149;">🔴 日线空头 + 1H死叉</div>
     <div class="pool-tags" id="shortPoolTags"></div>
 </div>
 
 <script>
 const $=i=>document.getElementById(i);
-const MY_COINS = []; // 动态抓取前100
 
 let isRunning = false;
 let timer1H = null;
@@ -91,7 +90,6 @@ async function fetchOKX(path){
 
 function parseK(d){
   const o=[],h=[],l=[],c=[],t=[];
-  // 严格只拿已收盘K线
   const closed=d.filter(x=>x[8]==='1').reverse();
   for(const x of closed){
     t.push(parseInt(x[0]));
@@ -122,7 +120,6 @@ async function startScan() {
         return volB - volA;
     });
     
-    // 取前 100 名
     const top100 = usdtList.slice(0, 100).map(t => t.instId.split('-')[0]);
     let done = 0;
     let fail = 0;
@@ -139,27 +136,50 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    $('statusText').innerText = "深度扫描 1H 金叉死叉中...";
+    $('statusText').innerText = "双重周期并发扫描中...";
 
-    // 并发限制 10，防止网络拥堵
     await asyncPool(10, top100, async (base) => {
         const instId = `${base}-USDT-SWAP`;
-        // 拉取 150 根 1H 数据，足够计算 EMA120
-        const kr = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=150`);
+        
+        // 同时拉取 日线(1D) 和 1小时(1H) 数据
+        const [kr1D, kr1H] = await Promise.all([
+            fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1D&limit=150`),
+            fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=150`)
+        ]);
         
         done++;
         $('progressBar').style.width = `${Math.round((done/100)*100)}%`;
 
-        if (kr.err || !kr.data || kr.data.length < 130) { fail++; return; }
+        if (kr1D.err || kr1H.err || !kr1D.data || !kr1H.data || kr1D.data.length < 130 || kr1H.data.length < 130) {
+            fail++; 
+            return; 
+        }
 
-        const k = parseK(kr.data);
-        const n = k.c.length;
+        const k1D = parseK(kr1D.data);
+        const k1H = parseK(kr1H.data);
         
-        const ema30 = calcEMA(k.c, 30);
-        const ema120 = calcEMA(k.c, 120);
+        // === 1. 日线大趋势定生死 ===
+        const ema120_1D = calcEMA(k1D.c, 120);
+        const n1D = k1D.c.length;
 
-        const e30_cur = ema30[n-1], e120_cur = ema120[n-1];
-        const e30_prev = ema30[n-2], e120_prev = ema120[n-2];
+        // 检查日线是否连续 3 天在均线上方或下方
+        let is1DBull = true;
+        let is1DBear = true;
+        for (let i = 1; i <= 3; i++) {
+            if (k1D.c[n1D-i] < ema120_1D[n1D-i]) is1DBull = false;
+            if (k1D.c[n1D-i] > ema120_1D[n1D-i]) is1DBear = false;
+        }
+
+        // 如果日线既不是连续3天多头，也不是连续3天空头，直接淘汰
+        if (!is1DBull && !is1DBear) return;
+
+        // === 2. 1H 级别找金叉/死叉 ===
+        const ema30_1H = calcEMA(k1H.c, 30);
+        const ema120_1H = calcEMA(k1H.c, 120);
+        const n1H = k1H.c.length;
+
+        const e30_cur = ema30_1H[n1H-1], e120_cur = ema120_1H[n1H-1];
+        const e30_prev = ema30_1H[n1H-2], e120_prev = ema120_1H[n1H-2];
 
         // 刚刚金叉 / 即将金叉
         const isJustGolden = (e30_prev <= e120_prev) && (e30_cur > e120_cur);
@@ -171,11 +191,16 @@ async function startScan() {
         const distDead = Math.abs(e30_cur - e120_cur) / e120_cur;
         const isNearDead = (e30_cur > e120_cur) && (distDead < 0.0015);
 
-        if (isJustGolden) longCandidates.push({ base, type: '刚刚金叉' });
-        else if (isNearGolden) longCandidates.push({ base, type: '即将金叉' });
-
-        if (isJustDead) shortCandidates.push({ base, type: '刚刚死叉' });
-        else if (isNearDead) shortCandidates.push({ base, type: '即将死叉' });
+        // === 3. 共振匹配 ===
+        // 日线是多头，且 1H 出现金叉（刚刚或即将）
+        if (is1DBull && (isJustGolden || isNearGolden)) {
+            longCandidates.push({ base, type: isJustGolden ? '刚刚金叉' : '即将金叉' });
+        }
+        
+        // 日线是空头，且 1H 出现死叉（刚刚或即将）
+        if (is1DBear && (isJustDead || isNearDead)) {
+            shortCandidates.push({ base, type: isJustDead ? '刚刚死叉' : '即将死叉' });
+        }
     });
 
     $('progressWrap').style.display = 'none';
@@ -186,19 +211,18 @@ async function startScan() {
     }
 
     // 渲染结果
-    $('statusText').innerText = `扫描完成：发现多头 ${longCandidates.length} 个，空头 ${shortCandidates.length} 个`;
+    $('statusText').innerText = `扫描完成：共振多头 ${longCandidates.length} 个，共振空头 ${shortCandidates.length} 个`;
     $('poolBox').style.display = 'block';
 
     // 渲染多头
     let longHtml = '';
     if (longCandidates.length > 0) {
         longCandidates.forEach(item => {
-            // 刚刚金叉给绿色，即将金叉给暗绿色
             const opacity = item.type === '刚刚金叉' ? '1' : '0.6';
             longHtml += `<span class="pool-tag L" style="opacity:${opacity}">${item.base} <span style="font-size:11px;font-weight:normal;">(${item.type})</span></span>`;
         });
     } else {
-        longHtml = '<span style="color:#8b949e; font-size:13px;">暂无符合的多头信号</span>';
+        longHtml = '<span style="color:#8b949e; font-size:13px;">暂无符合条件的日线多头+1H金叉</span>';
     }
     $('longPoolTags').innerHTML = longHtml;
 
@@ -210,7 +234,7 @@ async function startScan() {
             shortHtml += `<span class="pool-tag S" style="opacity:${opacity}">${item.base} <span style="font-size:11px;font-weight:normal;">(${item.type})</span></span>`;
         });
     } else {
-        shortHtml = '<span style="color:#8b949e; font-size:13px;">暂无符合的空头信号</span>';
+        shortHtml = '<span style="color:#8b949e; font-size:13px;">暂无符合条件的日线空头+1H死叉</span>';
     }
     $('shortPoolTags').innerHTML = shortHtml;
 
@@ -236,7 +260,6 @@ function toggleAuto() {
   btn.classList.add('stop');
 
   startScan();
-  // 每小时执行一次
   timer1H = setInterval(() => { startScan(); }, 1 * 3600000);
 }
 
