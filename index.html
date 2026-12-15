@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H五连站稳 + 1H陷阱 (前200池)</title>
+<title>4H五连远离均线 + 1H陷阱进场 (前200池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H五连站稳 + 1H陷阱 (前200池)</h2>
+<h2>⚡ 4H五连+远离均线 (前200池)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -61,7 +61,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 4H多头 + 1H深踩收阳</div>
+  <div class="crown L">🟢 4H强势多头 + 1H深踩收阳</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -78,7 +78,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 4H空头 + 1H反抽收阴</div>
+  <div class="crown S">🔴 4H强势空头 + 1H反抽收阴</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -161,7 +161,6 @@ async function startScan() {
         return volB - volA;
     });
     
-    // 扩大到前 200 名
     const top200 = usdtList.slice(0, 200).map(t => t.instId.split('-')[0]);
     let done = 0;
     let fail = 0;
@@ -180,7 +179,6 @@ async function startScan() {
 
     $('statusText').innerText = "200池双周期并发扫描中...";
 
-    // 并发控制在 12，防止浏览器崩溃
     await asyncPool(12, top200, async (base) => {
         const instId = `${base}-USDT-SWAP`;
         
@@ -201,15 +199,24 @@ async function startScan() {
         const n4 = k4.c.length;
         const n1 = k1.c.length;
 
-        // === 1. 4H 定大趋势 (连续5根站稳 EMA120) ===
+        // === 1. 4H 定大趋势 (连续5根站稳 + 距离要求) ===
         const ema120_4 = calcEMA(k4.c, 120);
         
+        const curC4 = k4.c[n4-1];
+        const curE120_4 = ema120_4[n4-1];
+        // 计算偏离度
+        const dist4 = (curC4 - curE120_4) / curE120_4;
+
         let is4HBull = true;
         let is4HBear = true;
         for (let i = 1; i <= 5; i++) {
             if (k4.c[n4-i] < ema120_4[n4-i]) is4HBull = false;
             if (k4.c[n4-i] > ema120_4[n4-i]) is4HBear = false;
         }
+
+        // 强制距离要求：偏离必须大于 1.2%
+        is4HBull = is4HBull && (dist4 > 0.012);
+        is4HBear = is4HBear && (dist4 < -0.012);
 
         if (!is4HBull && !is4HBear) return; 
 
@@ -225,12 +232,12 @@ async function startScan() {
         if (is4HBull) {
             if (curC1 < e120_1_cur && curC1 > curO1) {
                 dir = 'LONG';
-                desc = `4H 连续5根站稳 EMA120，1H 深踩跌破均线后收出阳线。`;
+                desc = `4H 五连远离均线（偏离 ${(dist4*100).toFixed(1)}%），1H 深踩收阳。`;
             }
         } else if (is4HBear) {
             if (curC1 > e120_1_cur && curC1 < curO1) {
                 dir = 'SHORT';
-                desc = `4H 连续5根跌破 EMA120，1H 反抽突破均线后收出阴线。`;
+                desc = `4H 五连远离均线（偏离 ${(dist4*100).toFixed(1)}%），1H 反抽收阴。`;
             }
         }
 
@@ -278,7 +285,7 @@ async function startScan() {
         $('cardLong').style.display = 'block';
         $('longCoin').innerText = "暂无";
         $('longEntry').innerText = "--"; $('longSL').innerText = "--"; $('longTP').innerText = "--"; $('longRR').innerText = "--";
-        $('longReasons').innerHTML = `暂无双共振做多信号。`;
+        $('longReasons').innerHTML = `暂无符合条件的强势多头。`;
     }
 
     if (shortCandidates.length > 0) {
@@ -294,7 +301,7 @@ async function startScan() {
         $('cardShort').style.display = 'block';
         $('shortCoin').innerText = "暂无";
         $('shortEntry').innerText = "--"; $('shortSL').innerText = "--"; $('shortTP').innerText = "--"; $('shortRR').innerText = "--";
-        $('shortReasons').innerHTML = `暂无双共振做空信号。`;
+        $('shortReasons').innerHTML = `暂无符合条件的强势空头。`;
     }
 
   } catch (e) {
