@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H大势 + 4H撑压回踩 + 15m进场</title>
+<title>4H定势 + 1H回踩EMA120陷阱进场</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -17,10 +17,10 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .status-bar { background: #1e2532; padding: 12px; border-radius: 8px; font-size: 13px; margin-bottom: 15px; border: 1px solid #30363d; line-height: 1.6;}
 .status-bar span { color: #ff9f0a; font-weight: bold; }
 .error-box { background: rgba(248,81,73,.15); border: 1px solid #f85149; color: #f85149; padding: 15px; border-radius: 10px; text-align: center; font-weight: bold; margin-bottom: 15px; display: none; }
+
 .progress-wrap { background: #30363d; border-radius: 10px; height: 6px; margin-bottom: 15px; overflow: hidden; display: none; }
 .progress-bar { height: 100%; width: 0%; background: #3fb950; transition: width 0.1s; }
 
-/* 结果卡片 */
 .card{background:#161b22;border:2px solid #30363d;border-radius:14px;padding:20px;margin-bottom:15px;position:relative;box-shadow:0 0 25px rgba(255,159,10,0.15);animation:pop 0.3s ease-out;display:none;}
 .card.L{border-color:#3fb950;}
 .card.S{border-color:#f85149;}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H撑压回踩 + 15m进场</h2>
+<h2>⚡ 4H定势 + 1H回踩EMA120陷阱</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -55,13 +55,13 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前100币种</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前100币种 (4H+1H)</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
-<!-- 多头进场卡片 -->
+<!-- 多头 -->
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 回踩4H支撑做多</div>
+  <div class="crown L">🟢 4H多头 + 1H深踩收阳</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -77,9 +77,9 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
   <div class="reason" id="longReasons"></div>
 </div>
 
-<!-- 空头进场卡片 -->
+<!-- 空头 -->
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 反抽4H压力做空</div>
+  <div class="crown S">🔴 4H空头 + 1H反抽收阴</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -175,96 +175,79 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    $('statusText').innerText = "4H撑压 + 1H回踩 + 15m进场扫描中...";
+    $('statusText').innerText = "双周期并发扫描中...";
 
-    // 限制并发为 8
-    await asyncPool(8, top100, async (base) => {
+    await asyncPool(10, top100, async (base) => {
         const instId = `${base}-USDT-SWAP`;
         
-        // 拉取 4H、1H、15m 数据
-        const [kr4H, kr1H, kr15m] = await Promise.all([
+        const [kr4, kr1] = await Promise.all([
             fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=150`),
-            fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=50`),
-            fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`)
+            fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=150`)
         ]);
         
         done++;
         $('progressBar').style.width = `${Math.round((done/100)*100)}%`;
 
-        if (kr4H.err || kr1H.err || kr15m.err || !kr4H.data || !kr1H.data || !kr15m.data) {
+        if (kr4.err || kr1.err || !kr4.data || !kr1.data || kr4.data.length < 130 || kr1.data.length < 130) {
             fail++; return; 
         }
 
-        const k4H = parseK(kr4H.data);
-        const k1H = parseK(kr1H.data);
-        const k15m = parseK(kr15m.data);
-        
-        const n4 = k4H.c.length;
-        const n1 = k1H.c.length;
-        const n15 = k15m.c.length;
-        if (n4 < 130 || n1 < 20 || n15 < 20) return;
+        const k4 = parseK(kr4.data);
+        const k1 = parseK(kr1.data);
+        const n4 = k4.c.length;
+        const n1 = k1.c.length;
 
         // === 1. 4H 定大趋势 (EMA120) ===
-        const ema120_4H = calcEMA(k4H.c, 120);
-        const is4HBull = k4H.c[n4-1] > ema120_4H[n4-1];
-        const is4HBear = k4H.c[n4-1] < ema120_4H[n4-1];
-
-        if (!is4HBull && !is4HBear) return;
-
-        // === 2. 4H 找支撑与压力位 ===
-        // 阵地：过去 20 根 4H 的最低价与最高价
-        const support4H = Math.min(...k4H.l.slice(-20, -1));
-        const resistance4H = Math.max(...k4H.h.slice(-20, -1));
-
-        // === 3. 1H 是否回踩到 4H 撑压附近 (误差 0.5% 以内) ===
-        const cur1HLow = k1H.l[n1-1];
-        const cur1HHigh = k1H.h[n1-1];
-
-        let isNearSupport = false;
-        let isNearResistance = false;
-
-        if (is4HBull) {
-            const distToSupport = Math.abs(cur1HLow - support4H) / support4H;
-            if (distToSupport < 0.005) isNearSupport = true;
-        } else if (is4HBear) {
-            const distToResistance = Math.abs(cur1HHigh - resistance4H) / resistance4H;
-            if (distToResistance < 0.005) isNearResistance = true;
+        const ema120_4 = calcEMA(k4.c, 120);
+        
+        let is4HBull = true;
+        let is4HBear = true;
+        for (let i = 1; i <= 3; i++) {
+            if (k4.c[n4-i] < ema120_4[n4-i]) is4HBull = false;
+            if (k4.c[n4-i] > ema120_4[n4-i]) is4HBear = false;
         }
 
-        // 如果 1H 没有回踩到 4H 撑压，直接淘汰
-        if (!isNearSupport && !isNearResistance) return;
+        if (!is4HBull && !is4HBear) return; 
 
-        // === 4. 15m 找进场点 ===
-        const curC15 = k15m.c[n15-1], curO15 = k15m.o[n15-1];
-        const curL15 = k15m.l[n15-1], curH15 = k15m.h[n15-1];
+        // === 2. 1H 回踩/反抽进场 ===
+        const ema120_1 = calcEMA(k1.c, 120);
+        const curC1 = k1.c[n1-1], curO1 = k1.o[n1-1];
+        const curL1 = k1.l[n1-1], curH1 = k1.h[n1-1];
+        const e120_1_cur = ema120_1[n1-1];
 
         let dir = null;
         let desc = '';
 
-        if (isNearSupport && curC15 > curO15) {
-            dir = 'LONG';
-            desc = `4H 大势多头，1H 回踩至 4H 支撑位 (${px(support4H)})，15m 收阳企稳进场。`;
-        } else if (isNearResistance && curC15 < curO15) {
-            dir = 'SHORT';
-            desc = `4H 大势空头，1H 反抽至 4H 压力位 (${px(resistance4H)})，15m 收阴遇阻进场。`;
+        if (is4HBull) {
+            // 做多：1H 收盘在均线之下，且收出阳线
+            if (curC1 < e120_1_cur && curC1 > curO1) {
+                dir = 'LONG';
+                desc = `4H 大势多头，1H 深踩跌破 EMA120 后收出阳线（洗盘企稳）。`;
+            }
+        } else if (is4HBear) {
+            // 做空：1H 收盘在均线之上，且收出阴线
+            if (curC1 > e120_1_cur && curC1 < curO1) {
+                dir = 'SHORT';
+                desc = `4H 大势空头，1H 反抽突破 EMA120 后收出阴线（诱多遇阻）。`;
+            }
         }
 
         if (dir) {
-            const entry = curC15;
+            const entry = curC1;
             let sl = 0, tp = 0, risk = 0;
 
             if (dir === 'LONG') {
-                sl = curL15 * 0.998; // 止损设在 15m 阳线最低点
+                sl = curL1 * 0.998; 
                 risk = entry - sl;
-                // 止盈看向 4H 前高
-                tp = resistance4H; 
+                let prevHigh = Math.max(...k1.h.slice(-50, -1));
+                tp = prevHigh;
                 if (tp - entry < risk * 3) tp = entry + risk * 3;
                 longCandidates.push({ base, entry, sl, tp, risk, desc });
             } else {
-                sl = curH15 * 1.002; // 止损设在 15m 阴线最高点
+                sl = curH1 * 1.002;
                 risk = sl - entry;
-                // 止盈看向 4H 前低
-                tp = support4H;
+                let prevLow = Math.min(...k1.l.slice(-50, -1));
+                tp = prevLow;
                 if (entry - tp < risk * 3) tp = entry - risk * 3;
                 shortCandidates.push({ base, entry, sl, tp, risk, desc });
             }
@@ -280,7 +263,6 @@ async function startScan() {
 
     $('statusText').innerText = `扫描完成：多头 ${longCandidates.length} 个，空头 ${shortCandidates.length} 个`;
 
-    // 渲染
     if (longCandidates.length > 0) {
         $('cardLong').style.display = 'block';
         const best = longCandidates[0];
@@ -289,12 +271,12 @@ async function startScan() {
         $('longSL').innerText = px(best.sl);
         $('longTP').innerText = px(best.tp);
         $('longRR').innerText = `1 : ${(Math.abs(best.tp - best.entry) / best.risk).toFixed(1)}`;
-        $('longReasons').innerHTML = `<b>共振逻辑：</b> ${best.desc}`;
+        $('longReasons').innerHTML = `<b>形态解析：</b> ${best.desc}`;
     } else {
         $('cardLong').style.display = 'block';
         $('longCoin').innerText = "暂无";
         $('longEntry').innerText = "--"; $('longSL').innerText = "--"; $('longTP').innerText = "--"; $('longRR').innerText = "--";
-        $('longReasons').innerHTML = `暂无符合 4H多头+1H回踩支撑 的做多信号。`;
+        $('longReasons').innerHTML = `暂无双共振做多信号。`;
     }
 
     if (shortCandidates.length > 0) {
@@ -305,12 +287,12 @@ async function startScan() {
         $('shortSL').innerText = px(best.sl);
         $('shortTP').innerText = px(best.tp);
         $('shortRR').innerText = `1 : ${(Math.abs(best.tp - best.entry) / best.risk).toFixed(1)}`;
-        $('shortReasons').innerHTML = `<b>共振逻辑：</b> ${best.desc}`;
+        $('shortReasons').innerHTML = `<b>形态解析：</b> ${best.desc}`;
     } else {
         $('cardShort').style.display = 'block';
         $('shortCoin').innerText = "暂无";
         $('shortEntry').innerText = "--"; $('shortSL').innerText = "--"; $('shortTP').innerText = "--"; $('shortRR').innerText = "--";
-        $('shortReasons').innerHTML = `暂无符合 4H空头+1H反抽压力 的做空信号。`;
+        $('shortReasons').innerHTML = `暂无双共振做空信号。`;
     }
 
   } catch (e) {
