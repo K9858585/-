@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H连续5根站稳 + 1H深踩陷阱进场</title>
+<title>4H五连站稳 + 1H陷阱 (前200池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H五连站稳 + 1H深踩陷阱</h2>
+<h2>⚡ 4H五连站稳 + 1H陷阱 (前200池)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -55,7 +55,8 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前100币种</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种</button>
+<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 1H 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
@@ -97,6 +98,9 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
 
+let isRunning = false;
+let timer1H = null;
+
 function calcEMA(closes,period){
   if(closes.length<period) return [];
   const k=2/(period+1);
@@ -136,7 +140,7 @@ function parseK(d){
 }
 
 async function startScan() {
-  $('statusText').innerText = "获取前100成交额榜单...";
+  $('statusText').innerText = "获取前200成交额榜单...";
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
   $('errorBox').style.display = 'none';
@@ -157,7 +161,8 @@ async function startScan() {
         return volB - volA;
     });
     
-    const top100 = usdtList.slice(0, 100).map(t => t.instId.split('-')[0]);
+    // 扩大到前 200 名
+    const top200 = usdtList.slice(0, 200).map(t => t.instId.split('-')[0]);
     let done = 0;
     let fail = 0;
 
@@ -173,9 +178,10 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    $('statusText').innerText = "双周期并发扫描中...";
+    $('statusText').innerText = "200池双周期并发扫描中...";
 
-    await asyncPool(10, top100, async (base) => {
+    // 并发控制在 12，防止浏览器崩溃
+    await asyncPool(12, top200, async (base) => {
         const instId = `${base}-USDT-SWAP`;
         
         const [kr4, kr1] = await Promise.all([
@@ -184,7 +190,7 @@ async function startScan() {
         ]);
         
         done++;
-        $('progressBar').style.width = `${Math.round((done/100)*100)}%`;
+        $('progressBar').style.width = `${Math.round((done/200)*100)}%`;
 
         if (kr4.err || kr1.err || !kr4.data || !kr1.data || kr4.data.length < 130 || kr1.data.length < 130) {
             fail++; return; 
@@ -195,7 +201,7 @@ async function startScan() {
         const n4 = k4.c.length;
         const n1 = k1.c.length;
 
-        // === 1. 4H 定大趋势 (EMA120 连续5根站稳) ===
+        // === 1. 4H 定大趋势 (连续5根站稳 EMA120) ===
         const ema120_4 = calcEMA(k4.c, 120);
         
         let is4HBull = true;
@@ -217,13 +223,11 @@ async function startScan() {
         let desc = '';
 
         if (is4HBull) {
-            // 做多：1H 收盘在均线之下，且收出阳线
             if (curC1 < e120_1_cur && curC1 > curO1) {
                 dir = 'LONG';
                 desc = `4H 连续5根站稳 EMA120，1H 深踩跌破均线后收出阳线。`;
             }
         } else if (is4HBear) {
-            // 做空：1H 收盘在均线之上，且收出阴线
             if (curC1 > e120_1_cur && curC1 < curO1) {
                 dir = 'SHORT';
                 desc = `4H 连续5根跌破 EMA120，1H 反抽突破均线后收出阴线。`;
@@ -254,7 +258,7 @@ async function startScan() {
 
     $('progressWrap').style.display = 'none';
 
-    if (fail >= 90) {
+    if (fail >= 190) {
         $('errorBox').style.display = 'block';
         return;
     }
@@ -297,6 +301,25 @@ async function startScan() {
     $('progressWrap').style.display = 'none';
     $('errorBox').style.display = 'block';
   }
+}
+
+function toggleAuto() {
+  const btn = $('btnAuto');
+  if (isRunning) {
+      isRunning = false;
+      clearInterval(timer1H);
+      btn.innerText = '⏱️ 开启 1H 自动巡航';
+      btn.classList.remove('stop');
+      $('statusText').innerText = "自动巡航已停止";
+      return;
+  }
+
+  isRunning = true;
+  btn.innerText = '🛑 停止自动巡航';
+  btn.classList.add('stop');
+
+  startScan();
+  timer1H = setInterval(() => { startScan(); }, 1 * 3600000);
 }
 
 $('btnScan').onclick = startScan;
