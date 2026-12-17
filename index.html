@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>1H EMA60 + 15m强反包/锤子流星 (前100池)</title>
+<title>1H EMA60(5根去横盘) + 15m强信号 (前200池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 1H EMA60 + 15m强反包/锤子流星</h2>
+<h2>⚡ 1H EMA60(5根去横盘) + 15m强信号</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -55,7 +55,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前100币种</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
@@ -140,7 +140,7 @@ function parseK(d){
 }
 
 async function startScan() {
-  $('statusText').innerText = "获取前100成交额榜单...";
+  $('statusText').innerText = "获取前200成交额榜单...";
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
   $('errorBox').style.display = 'none';
@@ -161,7 +161,7 @@ async function startScan() {
         return volB - volA;
     });
     
-    const top100 = usdtList.slice(0, 100).map(t => t.instId.split('-')[0]);
+    const top200 = usdtList.slice(0, 200).map(t => t.instId.split('-')[0]);
     let done = 0;
     let fail = 0;
 
@@ -177,9 +177,9 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    $('statusText').innerText = "双周期并发扫描中...";
+    $('statusText').innerText = "200池并发扫描中 (过滤横盘)...";
 
-    await asyncPool(10, top100, async (base) => {
+    await asyncPool(12, top200, async (base) => {
         const instId = `${base}-USDT-SWAP`;
         
         const [kr1, kr15] = await Promise.all([
@@ -188,7 +188,7 @@ async function startScan() {
         ]);
         
         done++;
-        $('progressBar').style.width = `${Math.round((done/100)*100)}%`;
+        $('progressBar').style.width = `${Math.round((done/200)*100)}%`;
 
         if (kr1.err || kr15.err || !kr1.data || !kr15.data) {
             fail++; return; 
@@ -201,6 +201,16 @@ async function startScan() {
         const k15 = parseK(kr15.data);
         const n1 = k1.c.length;
         const n15 = k15.c.length;
+
+        // === 过滤 1H 横盘 (最近 5 根) ===
+        const recent5H = k1.h.slice(-5);
+        const recent5L = k1.l.slice(-5);
+        const high5 = Math.max(...recent5H);
+        const low5 = Math.min(...recent5L);
+        const amp5 = (high5 - low5) / low5;
+        
+        // 振幅小于 0.8% 视为近 5 小时横盘死水，淘汰
+        if (amp5 < 0.008) return;
 
         // === 1. 1H 定趋势 (EMA60) ===
         const ema60_1H = calcEMA(k1.c, 60);
@@ -223,18 +233,15 @@ async function startScan() {
         const prevBody = Math.abs(prevC - prevO);
         const prev2Body = Math.abs(prev2C - prev2O);
 
-        // 反包形态
         const isLatestBull = (curC > curO) && (prevC < prevO) && (curC >= prevO);
         const isPrevBull = (prevC > prevO) && (prev2C < prev2O) && (prevC >= prev2O);
 
         const isLatestBear = (curC < curO) && (prevC > prevO) && (curC <= prevO);
         const isPrevBear = (prevC < prevO) && (prev2C > prev2O) && (prevC <= prev2O);
 
-        // 实体放大 1.5 倍条件
         const body15x_Latest = curBody > prevBody * 1.5;
         const body15x_Prev = prevBody > prev2Body * 1.5;
 
-        // 锤子线/流星线判定（不分红绿，靠影线）
         const curUpper = curH - Math.max(curO, curC);
         const curLower = Math.min(curO, curC) - curL;
         const prevUpper = k15.h[n15-2] - Math.max(prevO, prevC);
@@ -250,26 +257,23 @@ async function startScan() {
         let desc = '';
 
         if (is1HBull) {
-            // 15m 必须回踩至 EMA60 之下
             if (curC < curE60_15) {
-                // 强反包或锤子线
                 const isStrongEngulf = (isLatestBull && body15x_Latest) || (isPrevBull && body15x_Prev);
                 const isHammer = isHammer_Cur || isHammer_Prev;
                 
                 if (isStrongEngulf || isHammer) {
                     dir = 'LONG';
-                    desc = `1H 多头，15m 回踩均线下方。出现 ${isStrongEngulf ? '实体放大1.5倍的反包阳' : '锤子线'} 信号。`;
+                    desc = `1H 多头(5根振幅${(amp5*100).toFixed(1)}%)，15m 回踩均线下方。出现 ${isStrongEngulf ? '实体放大1.5倍的反包阳' : '锤子线'}。`;
                 }
             }
         } else if (is1HBear) {
-            // 15m 必须反抽至 EMA60 之上
             if (curC > curE60_15) {
                 const isStrongEngulf = (isLatestBear && body15x_Latest) || (isPrevBear && body15x_Prev);
                 const isStar = isStar_Cur || isStar_Prev;
                 
                 if (isStrongEngulf || isStar) {
                     dir = 'SHORT';
-                    desc = `1H 空头，15m 反抽均线上方。出现 ${isStrongEngulf ? '实体放大1.5倍的反包阴' : '流星线'} 信号。`;
+                    desc = `1H 空头(5根振幅${(amp5*100).toFixed(1)}%)，15m 反抽均线上方。出现 ${isStrongEngulf ? '实体放大1.5倍的反包阴' : '流星线'}。`;
                 }
             }
         }
@@ -298,7 +302,7 @@ async function startScan() {
 
     $('progressWrap').style.display = 'none';
 
-    if (fail >= 90) {
+    if (fail >= 190) {
         $('errorBox').style.display = 'block';
         return;
     }
