@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>15m 裸K战法 - EMA20回踩Pinbar/吞没 (前100池)</title>
+<title>日线EMA20 + 15m回踩Pinbar/吞没 (前100池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 15m EMA20 回踩 Pinbar/吞没</h2>
+<h2>⚡ 日线EMA20 + 15m Pinbar/吞没</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -55,13 +55,13 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前100币种 (15m纯裸K)</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前100币种 (日线+15m)</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 15m回踩EMA20 + Pinbar/吞没</div>
+  <div class="crown L">🟢 日线多头 + 15m回踩信号</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -78,7 +78,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 15m反抽EMA20 + Pinbar/吞没</div>
+  <div class="crown S">🔴 日线空头 + 15m反抽信号</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -177,25 +177,38 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    $('statusText').innerText = "15m 纯裸K 并发扫描中...";
+    $('statusText').innerText = "日线 + 15m 并发扫描中...";
 
     await asyncPool(10, top100, async (base) => {
         const instId = `${base}-USDT-SWAP`;
         
-        // 只拉取 15m 数据
-        const kr15 = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=100`);
+        // 同时拉取 日线 和 15m
+        const [kr1D, kr15] = await Promise.all([
+            fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1D&limit=50`),
+            fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=100`)
+        ]);
         
         done++;
         $('progressBar').style.width = `${Math.round((done/100)*100)}%`;
 
-        if (kr15.err || !kr15.data || kr15.data.length < 50) {
+        if (kr1D.err || kr15.err || !kr1D.data || !kr15.data || kr1D.data.length < 25 || kr15.data.length < 50) {
             fail++; return;
         }
 
+        const k1D = parseK(kr1D.data);
         const k = parseK(kr15.data);
+        const n1D = k1D.c.length;
         const n = k.c.length;
 
-        // 计算 EMA20
+        // === 1. 日线 EMA20 大趋势过滤 ===
+        const ema20_1D = calcEMA(k1D.c, 20);
+        const curC1D = k1D.c[n1D-1];
+        const e20_1D = ema20_1D[n1D-1];
+
+        const is1DBull = curC1D > e20_1D;
+        const is1DBear = curC1D < e20_1D;
+
+        // 计算 15m EMA20
         const ema20_arr = calcEMA(k.c, 20);
         const e20_cur = ema20_arr[n-1];
 
@@ -206,37 +219,27 @@ async function startScan() {
         const curUpper = curH - Math.max(curO, curC);
         const curLower = Math.min(curO, curC) - curL;
 
-        // Pinbar 判定
         const isBullPinbar = curLower > curBody * 2 && curUpper < curBody;
         const isBearPinbar = curUpper > curBody * 2 && curLower < curBody;
 
-        // 吞没判定
         const isBullEngulf = (curC > curO) && (prevC < prevO) && (curC >= prevO) && (curO <= prevC);
         const isBearEngulf = (curC < curO) && (prevC > prevO) && (curC <= prevO) && (curO >= prevC);
 
         let dir = null;
         let desc = '';
 
-        // === 做多条件 ===
-        // 1. 现价 > EMA20
-        // 2. 前一根回踩到 EMA20 附近 (最低点触碰或略破，但收盘收回)
-        // 3. 当前出现 Pinbar(锤子) 或 吞没阳线
+        // === 做多 ===
         const isPullbackSupport = prevL <= e20_cur * 1.01 && prevL >= e20_cur * 0.995 && prevC >= e20_cur;
-
-        if (curC > e20_cur && isPullbackSupport && (isBullPinbar || isBullEngulf)) {
+        if (is1DBull && curC > e20_cur && isPullbackSupport && (isBullPinbar || isBullEngulf)) {
             dir = 'LONG';
-            desc = `15m 价格在 EMA20 之上，前一根回踩均线未破，当前收出 ${isBullPinbar ? '锤子线(Pinbar)' : '吞没阳线'}。`;
+            desc = `日线站上 EMA20（大方向多），15m 回踩均线不破，收出 ${isBullPinbar ? '锤子线' : '吞没阳线'}。`;
         }
 
-        // === 做空条件 ===
-        // 1. 现价 < EMA20
-        // 2. 前一根反抽到 EMA20 附近
-        // 3. 当前出现 Pinbar(流星) 或 吞没阴线
+        // === 做空 ===
         const isPullbackResistance = prevH >= e20_cur * 0.99 && prevH <= e20_cur * 1.005 && prevC <= e20_cur;
-
-        if (curC < e20_cur && isPullbackResistance && (isBearPinbar || isBearEngulf)) {
+        if (is1DBear && curC < e20_cur && isPullbackResistance && (isBearPinbar || isBearEngulf)) {
             dir = 'SHORT';
-            desc = `15m 价格在 EMA20 之下，前一根反抽均线遇阻，当前收出 ${isBearPinbar ? '流星线(Pinbar)' : '吞没阴线'}。`;
+            desc = `日线跌破 EMA20（大方向空），15m 反抽均线遇阻，收出 ${isBearPinbar ? '流星线' : '吞没阴线'}。`;
         }
 
         if (dir) {
