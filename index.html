@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>1H EMA60定势 + 15m任意反包 (前100池)</title>
+<title>1H EMA60 + 15m强反包/锤子流星 (前100池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 1H EMA60 + 15m任意反包</h2>
+<h2>⚡ 1H EMA60 + 15m强反包/锤子流星</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -61,7 +61,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 1H多头 + 15m回踩反包</div>
+  <div class="crown L">🟢 1H多头 + 15m强反包/锤子</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -78,7 +78,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 1H空头 + 15m反抽反包</div>
+  <div class="crown S">🔴 1H空头 + 15m强反包/流星</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -205,13 +205,12 @@ async function startScan() {
         // === 1. 1H 定趋势 (EMA60) ===
         const ema60_1H = calcEMA(k1.c, 60);
         
-        // 连续两根 1H 收盘在均线上/下方
         const is1HBull = k1.c[n1-1] > ema60_1H[n1-1] && k1.c[n1-2] > ema60_1H[n1-2];
         const is1HBear = k1.c[n1-1] < ema60_1H[n1-1] && k1.c[n1-2] < ema60_1H[n1-2];
 
         if (!is1HBull && !is1HBear) return; 
 
-        // === 2. 15m 任意反包进场 ===
+        // === 2. 15m 强反包/锤子流星进场 ===
         const ema60_15 = calcEMA(k15.c, 60);
         const curE60_15 = ema60_15[n15-1];
 
@@ -220,29 +219,58 @@ async function startScan() {
         const prevC = k15.c[n15-2], prevO = k15.o[n15-2];
         const prev2C = k15.c[n15-3], prev2O = k15.o[n15-3];
 
-        // 判断任意一根反包：
-        // 反包阳：这根收阳，且收盘 >= 前一根开盘，且前一根是阴线
-        // 或者：这根收阳，收盘 > 前一根高点（强力反包）
+        const curBody = Math.abs(curC - curO);
+        const prevBody = Math.abs(prevC - prevO);
+        const prev2Body = Math.abs(prev2C - prev2O);
+
+        // 反包形态
         const isLatestBull = (curC > curO) && (prevC < prevO) && (curC >= prevO);
         const isPrevBull = (prevC > prevO) && (prev2C < prev2O) && (prevC >= prev2O);
 
         const isLatestBear = (curC < curO) && (prevC > prevO) && (curC <= prevO);
         const isPrevBear = (prevC < prevO) && (prev2C > prev2O) && (prevC <= prev2O);
 
+        // 实体放大 1.5 倍条件
+        const body15x_Latest = curBody > prevBody * 1.5;
+        const body15x_Prev = prevBody > prev2Body * 1.5;
+
+        // 锤子线/流星线判定（不分红绿，靠影线）
+        const curUpper = curH - Math.max(curO, curC);
+        const curLower = Math.min(curO, curC) - curL;
+        const prevUpper = k15.h[n15-2] - Math.max(prevO, prevC);
+        const prevLower = Math.min(prevO, prevC) - k15.l[n15-2];
+
+        const isHammer_Cur = curLower > curBody * 2 && curUpper < curBody;
+        const isHammer_Prev = prevLower > prevBody * 2 && prevUpper < prevBody;
+        
+        const isStar_Cur = curUpper > curBody * 2 && curLower < curBody;
+        const isStar_Prev = prevUpper > prevBody * 2 && prevLower < prevBody;
+
         let dir = null;
         let desc = '';
 
         if (is1HBull) {
-            // 15m 必须在 EMA60 之下 + 任意反包阳
-            if (curC < curE60_15 && (isLatestBull || isPrevBull)) {
-                dir = 'LONG';
-                desc = `1H 多头趋势(EMA60之上)，15m 回踩至 EMA60 之下，最近两根出现反包阳线。`;
+            // 15m 必须回踩至 EMA60 之下
+            if (curC < curE60_15) {
+                // 强反包或锤子线
+                const isStrongEngulf = (isLatestBull && body15x_Latest) || (isPrevBull && body15x_Prev);
+                const isHammer = isHammer_Cur || isHammer_Prev;
+                
+                if (isStrongEngulf || isHammer) {
+                    dir = 'LONG';
+                    desc = `1H 多头，15m 回踩均线下方。出现 ${isStrongEngulf ? '实体放大1.5倍的反包阳' : '锤子线'} 信号。`;
+                }
             }
         } else if (is1HBear) {
-            // 15m 必须在 EMA60 之上 + 任意反包阴
-            if (curC > curE60_15 && (isLatestBear || isPrevBear)) {
-                dir = 'SHORT';
-                desc = `1H 空头趋势(EMA60之下)，15m 反抽至 EMA60 之上，最近两根出现反包阴线。`;
+            // 15m 必须反抽至 EMA60 之上
+            if (curC > curE60_15) {
+                const isStrongEngulf = (isLatestBear && body15x_Latest) || (isPrevBear && body15x_Prev);
+                const isStar = isStar_Cur || isStar_Prev;
+                
+                if (isStrongEngulf || isStar) {
+                    dir = 'SHORT';
+                    desc = `1H 空头，15m 反抽均线上方。出现 ${isStrongEngulf ? '实体放大1.5倍的反包阴' : '流星线'} 信号。`;
+                }
             }
         }
 
@@ -251,7 +279,6 @@ async function startScan() {
             let sl = 0, tp = 0, risk = 0;
 
             if (dir === 'LONG') {
-                // 止损取这两根里的最低点
                 sl = Math.min(curL, k15.l[n15-2]) * 0.998; 
                 risk = entry - sl;
                 let prevHigh = Math.max(...k15.h.slice(-50, -1));
@@ -291,7 +318,7 @@ async function startScan() {
         $('cardLong').style.display = 'block';
         $('longCoin').innerText = "暂无";
         $('longEntry').innerText = "--"; $('longSL').innerText = "--"; $('longTP').innerText = "--"; $('longRR').innerText = "--";
-        $('longReasons').innerHTML = `暂无符合的做多信号。`;
+        $('longReasons').innerHTML = `暂无符合强反包或锤子线的做多信号。`;
     }
 
     if (shortCandidates.length > 0) {
@@ -307,7 +334,7 @@ async function startScan() {
         $('cardShort').style.display = 'block';
         $('shortCoin').innerText = "暂无";
         $('shortEntry').innerText = "--"; $('shortSL').innerText = "--"; $('shortTP').innerText = "--"; $('shortRR').innerText = "--";
-        $('shortReasons').innerHTML = `暂无符合的做空信号。`;
+        $('shortReasons').innerHTML = `暂无符合强反包或流星线的做空信号。`;
     }
 
   } catch (e) {
