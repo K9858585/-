@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H五连+远离 + 1H回调 + 15m扣扳机 (高盈亏比)</title>
+<title>4H五连+1H强实体+15m反包 (v396)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H五连+远离 (15m精确进场)</h2>
+<h2>⚡ 1H强实体确认 + 15m反包 (高盈亏比)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -55,13 +55,13 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (三重滤网)</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 4H强势 + 1H回踩 + 15m反包</div>
+  <div class="crown L">🟢 4H强势 + 1H实体放大 + 15m反包</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -78,7 +78,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 4H强势 + 1H反抽 + 15m破位</div>
+  <div class="crown S">🔴 4H强势 + 1H实体放大 + 15m破位</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -223,18 +223,24 @@ async function startScan() {
 
         if (!is4HBull && !is4HBear) return; 
 
-        // === 2. 1H 回踩/反抽确认 ===
+        // === 2. 1H 回踩/反抽确认 (加上实体对比) ===
         const ema120_1 = calcEMA(k1.c, 120);
         const curC1 = k1.c[n1-1], curO1 = k1.o[n1-1];
+        const prevC1 = k1.c[n1-2], prevO1 = k1.o[n1-2];
         const e120_1_cur = ema120_1[n1-1];
+
+        const curBody1H = Math.abs(curC1 - curO1);
+        const prevBody1H = Math.abs(prevC1 - prevO1);
 
         let is1HConfirmedLong = false;
         let is1HConfirmedShort = false;
 
         if (is4HBull) {
-            is1HConfirmedLong = (curC1 < e120_1_cur && curC1 > curO1);
+            // 1H 回踩均线之下 + 收阳 + 当前实体 > 前一根实体
+            is1HConfirmedLong = (curC1 < e120_1_cur && curC1 > curO1 && curBody1H > prevBody1H);
         } else if (is4HBear) {
-            is1HConfirmedShort = (curC1 > e120_1_cur && curC1 < curO1);
+            // 1H 反抽均线之上 + 收阴 + 当前实体 > 前一根实体
+            is1HConfirmedShort = (curC1 > e120_1_cur && curC1 < curO1 && curBody1H > prevBody1H);
         }
 
         if (!is1HConfirmedLong && !is1HConfirmedShort) return; 
@@ -251,13 +257,13 @@ async function startScan() {
             // 15m 反包阳线：当前收阳，且突破前一根高点
             if (curC15 > curO15 && curC15 > prevH15) {
                 dir = 'LONG';
-                desc = `4H五连远离均线(偏离${(dist4*100).toFixed(1)}%) + 1H深踩收阳，15m收出反包阳线突破前高。`;
+                desc = `4H五连强势，1H深踩收阳且实体大于前一根，15m反包阳突破前高。`;
             }
         } else if (is1HConfirmedShort) {
             // 15m 反包阴线：当前收阴，且跌破前一根低点
             if (curC15 < curO15 && curC15 < prevL15) {
                 dir = 'SHORT';
-                desc = `4H五连远离均线(偏离${(dist4*100).toFixed(1)}%) + 1H反抽收阴，15m收出反包阴线跌破前低。`;
+                desc = `4H五连弱势，1H反抽收阴且实体大于前一根，15m反包阴跌破前低。`;
             }
         }
 
@@ -268,10 +274,9 @@ async function startScan() {
             if (dir === 'LONG') {
                 sl = curL15 * 0.998; 
                 risk = entry - sl;
-                // 止盈看向 1H 或 4H 的前高
                 let prevHigh = Math.max(...k4.h.slice(-30, -1));
                 tp = prevHigh;
-                // 极致盈亏比放大：至少 1:4
+                // 保底 1:4
                 if (tp - entry < risk * 4) tp = entry + risk * 4;
                 longCandidates.push({ base, entry, sl, tp, risk, desc });
             } else {
@@ -307,7 +312,7 @@ async function startScan() {
         $('cardLong').style.display = 'block';
         $('longCoin').innerText = "暂无";
         $('longEntry').innerText = "--"; $('longSL').innerText = "--"; $('longTP').innerText = "--"; $('longRR').innerText = "--";
-        $('longReasons').innerHTML = `暂无符合三重滤网的做多信号。`;
+        $('longReasons').innerHTML = `暂无符合实体放大条件的做多信号。`;
     }
 
     if (shortCandidates.length > 0) {
@@ -323,7 +328,7 @@ async function startScan() {
         $('cardShort').style.display = 'block';
         $('shortCoin').innerText = "暂无";
         $('shortEntry').innerText = "--"; $('shortSL').innerText = "--"; $('shortTP').innerText = "--"; $('shortRR').innerText = "--";
-        $('shortReasons').innerHTML = `暂无符合三重滤网的做空信号。`;
+        $('shortReasons').innerHTML = `暂无符合实体放大条件的做空信号。`;
     }
 
   } catch (e) {
