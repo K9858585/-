@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H+1H金叉 + 15m死叉进场 (前200池)</title>
+<title>4H+1H金叉 + 15m即将死叉进场 (前200池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H+1H金叉 + 15m死叉回调 (前200池)</h2>
+<h2>⚡ 4H+1H金叉 + 15m即将死叉进场 (前200池)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -55,13 +55,13 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (MACD共振)</button>
-<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (MACD共振预警)</button>
+<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 5m 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 4H+1H金叉 + 15m死叉洗盘</div>
+  <div class="crown L">🟢 4H+1H金叉 + 15m即将死叉(预警)</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -78,7 +78,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 4H+1H死叉 + 15m金叉诱多</div>
+  <div class="crown S">🔴 4H+1H死叉 + 15m即将金叉(预警)</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -99,8 +99,9 @@ const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
 
 let isRunning = false;
-let timer15m = null;
+let timer5m = null;
 
+// ---------- 计算 EMA / MACD 状态 ----------
 function calcEMA(closes, period){
   if(closes.length<period) return [];
   const k=2/(period+1);
@@ -112,7 +113,6 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 计算 MACD 状态
 function calcMACDState(closes) {
   if (closes.length < 35) return null;
   const ema12 = calcEMA(closes, 12);
@@ -122,15 +122,29 @@ function calcMACDState(closes) {
   const n = closes.length;
   const curDiff = diff[n-1], curDea = dea[n-1];
   const prevDiff = diff[n-2], prevDea = dea[n-2];
-  
+
   const isGoldenCross = curDiff > curDea;
   const isDeadCross = curDiff < curDea;
   const justGolden = (prevDiff <= prevDea) && (curDiff > curDea);
   const justDead = (prevDiff >= prevDea) && (curDiff < curDea);
 
-  return { isGoldenCross, isDeadCross, justGolden, justDead, curDiff, curDea };
+  // ===== 即将死叉 / 即将金叉 预警 =====
+  // 即将死叉：当前仍金叉(diff>dea)，但差值缩小且diff向下拐
+  const gapNow = curDiff - curDea;
+  const gapPrev = prevDiff - prevDea;
+  const nearDeadCross = (curDiff > curDea) && (gapNow < gapPrev) && (curDiff < prevDiff);
+
+  // 即将金叉：当前仍死叉(diff<dea)，但差值缩小且diff向上拐
+  const nearGoldenCross = (curDiff < curDea) && (gapNow > gapPrev) && (curDiff > prevDiff);
+
+  return {
+    isGoldenCross, isDeadCross, justGolden, justDead,
+    nearDeadCross, nearGoldenCross,
+    curDiff, curDea
+  };
 }
 
+// ---------- OKX 请求 ----------
 async function fetchOKX(path){
   const targetUrl = 'https://www.okx.com' + path;
   const ctrl = new AbortController();
@@ -158,6 +172,7 @@ function parseK(d){
   return{o,h,l,c};
 }
 
+// ---------- 扫描主逻辑 ----------
 async function startScan() {
   $('statusText').innerText = "获取前200成交额榜单...";
   $('progressWrap').style.display = 'block';
@@ -179,8 +194,7 @@ async function startScan() {
         const volB = parseFloat(b.volCcy24h || 0) * parseFloat(b.last || 0);
         return volB - volA;
     });
-    
-    // 扩大到前 200 名
+
     const top200 = usdtList.slice(0, 200).map(t => t.instId.split('-')[0]);
     let done = 0;
     let fail = 0;
@@ -197,17 +211,17 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    $('statusText').innerText = "200池 MACD 三重共振扫描中...";
+    $('statusText').innerText = "200池 MACD 三重共振预警扫描中...";
 
     await asyncPool(12, top200, async (base) => {
         const instId = `${base}-USDT-SWAP`;
-        
+
         const [kr4, kr1, kr15] = await Promise.all([
             fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=50`),
             fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=50`),
             fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`)
         ]);
-        
+
         done++;
         $('progressBar').style.width = `${Math.round((done/200)*100)}%`;
 
@@ -229,40 +243,42 @@ async function startScan() {
 
         if (!macd4 || !macd1 || !macd15) return;
 
-        let dir = null;
-        let desc = '';
-
-        // === 做多 ===
-        if (macd4.isGoldenCross && macd1.isGoldenCross && macd15.isDeadCross) {
-            dir = 'LONG';
-            desc = `4H 与 1H MACD 均为金叉多头，15m 出现死叉回调洗盘，顺势进场。`;
-        }
-
-        // === 做空 ===
-        if (macd4.isDeadCross && macd1.isDeadCross && macd15.isGoldenCross) {
-            dir = 'SHORT';
-            desc = `4H 与 1H MACD 均为死叉空头，15m 出现金叉反弹诱多，顺势进场。`;
-        }
-
-        if (dir) {
+        // ===== 做多：4H金叉 + 1H金叉 + 15m即将死叉（回调预警） =====
+        if (macd4.isGoldenCross && macd1.isGoldenCross && macd15.nearDeadCross) {
             const entry = k15.c[n15-1];
-            let sl = 0, tp = 0, risk = 0;
+            let sl = k15.l[n15-1] * 0.998;
+            let risk = entry - sl;
+            let prevHigh = Math.max(...k15.h.slice(-50, -1));
+            let tp = prevHigh;
+            if (tp - entry < risk * 3) tp = entry + risk * 3;
 
-            if (dir === 'LONG') {
-                sl = k15.l[n15-1] * 0.998; 
-                risk = entry - sl;
-                let prevHigh = Math.max(...k15.h.slice(-50, -1));
-                tp = prevHigh;
-                if (tp - entry < risk * 3) tp = entry + risk * 3;
-                longCandidates.push({ base, entry, sl, tp, risk, desc });
-            } else {
-                sl = k15.h[n15-1] * 1.002;
-                risk = sl - entry;
-                let prevLow = Math.min(...k15.l.slice(-50, -1));
-                tp = prevLow;
-                if (entry - tp < risk * 3) tp = entry - risk * 3;
-                shortCandidates.push({ base, entry, sl, tp, risk, desc });
-            }
+            longCandidates.push({
+                base,
+                entry,
+                sl,
+                tp,
+                risk,
+                desc: `4H 与 1H MACD 均为金叉多头，15m 即将形成死叉（回调预警），提前埋伏进场。`
+            });
+        }
+
+        // ===== 做空：4H死叉 + 1H死叉 + 15m即将金叉（反弹诱多预警） =====
+        if (macd4.isDeadCross && macd1.isDeadCross && macd15.nearGoldenCross) {
+            const entry = k15.c[n15-1];
+            let sl = k15.h[n15-1] * 1.002;
+            let risk = sl - entry;
+            let prevLow = Math.min(...k15.l.slice(-50, -1));
+            let tp = prevLow;
+            if (entry - tp < risk * 3) tp = entry - risk * 3;
+
+            shortCandidates.push({
+                base,
+                entry,
+                sl,
+                tp,
+                risk,
+                desc: `4H 与 1H MACD 均为死叉空头，15m 即将形成金叉（诱多预警），提前埋伏进场。`
+            });
         }
     });
 
@@ -273,8 +289,9 @@ async function startScan() {
         return;
     }
 
-    $('statusText').innerText = `扫描完成：多头 ${longCandidates.length} 个，空头 ${shortCandidates.length} 个`;
+    $('statusText').innerText = `扫描完成：多头预警 ${longCandidates.length} 个，空头预警 ${shortCandidates.length} 个`;
 
+    // 多头卡片
     if (longCandidates.length > 0) {
         $('cardLong').style.display = 'block';
         const best = longCandidates[0];
@@ -288,9 +305,10 @@ async function startScan() {
         $('cardLong').style.display = 'block';
         $('longCoin').innerText = "暂无";
         $('longEntry').innerText = "--"; $('longSL').innerText = "--"; $('longTP').innerText = "--"; $('longRR').innerText = "--";
-        $('longReasons').innerHTML = `暂无符合条件的 MACD 做多共振信号。`;
+        $('longReasons').innerHTML = `暂无符合条件（4H+1H金叉且15m即将死叉）的做多预警信号。`;
     }
 
+    // 空头卡片
     if (shortCandidates.length > 0) {
         $('cardShort').style.display = 'block';
         const best = shortCandidates[0];
@@ -304,7 +322,7 @@ async function startScan() {
         $('cardShort').style.display = 'block';
         $('shortCoin').innerText = "暂无";
         $('shortEntry').innerText = "--"; $('shortSL').innerText = "--"; $('shortTP').innerText = "--"; $('shortRR').innerText = "--";
-        $('shortReasons').innerHTML = `暂无符合条件的 MACD 做空共振信号。`;
+        $('shortReasons').innerHTML = `暂无符合条件（4H+1H死叉且15m即将金叉）的做空预警信号。`;
     }
 
   } catch (e) {
@@ -317,8 +335,8 @@ function toggleAuto() {
   const btn = $('btnAuto');
   if (isRunning) {
       isRunning = false;
-      clearInterval(timer15m);
-      btn.innerText = '⏱️ 开启 15m 自动巡航';
+      clearInterval(timer5m);
+      btn.innerText = '⏱️ 开启 5m 自动巡航';
       btn.classList.remove('stop');
       $('statusText').innerText = "自动巡航已停止";
       return;
@@ -329,7 +347,7 @@ function toggleAuto() {
   btn.classList.add('stop');
 
   startScan();
-  timer15m = setInterval(() => { startScan(); }, 15 * 60000); // 15分钟一次
+  timer5m = setInterval(() => { startScan(); }, 5 * 60000); // 5分钟一次
 }
 
 $('btnScan').onclick = startScan;
