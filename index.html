@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>15m EMA60/120 金叉死叉 + MACD零轴过滤 (前50池)</title>
+<title>15m EMA60/120 最近交叉 · MACD硬性过滤 (前50池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -20,7 +20,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .card.L{border-color:#3fb950}
 .card.S{border-color:#f85149}
 @keyframes pop{0%{transform:scale(0.95);opacity:0}100%{transform:scale(1);opacity:1}}
-.crown{position:absolute;top:-14px;left:50%;transform:translateX(-50%);background:linear-gradient(90deg,#ff9f0a,#ffb347);color:#000;font-weight:800;font-size:13px;padding:4px 16px;border-radius:12px;box-shadow:0 4px 10px rgba(255,159,10,0.4);white-space:nowrap}
+.crown{position:absolute;top:-14px;left:50%;transform:translateX(-50%);background:linear-gradient(90deg,#ff9f0a,#ffb347);color:#000;font-weight:800;font-size:12px;padding:4px 14px;border-radius:12px;box-shadow:0 4px 10px rgba(255,159,10,0.4);white-space:nowrap;max-width:95%;overflow:hidden;text-overflow:ellipsis}
 .crown.L{background:linear-gradient(90deg,#3fb950,#24a148);color:#fff}
 .crown.S{background:linear-gradient(90deg,#f85149,#d32f2f);color:#fff}
 .coin-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:15px;margin-top:10px;border-bottom:1px dashed #30363d;padding-bottom:12px}
@@ -33,13 +33,16 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .plan-item .lbl{font-size:12px;color:#8b949e;margin-bottom:4px}
 .plan-item .val{font-size:16px;font-weight:700;font-family:monospace}
 .val.entry{color:#58a6ff}.val.sl{color:#f85149}.val.tp{color:#3fb950}.val.rr{color:#ff9f0a}
-.reason{background:#0d1117;padding:15px;border-radius:10px;border:1px solid #30363d;font-size:13px;line-height:1.6;color:#c9d1d9}
+.reason{background:#0d1117;padding:15px;border-radius:10px;border:1px solid #30363d;font-size:13px;line-height:1.7;color:#c9d1d9}
 .reason b{color:#fff}
+.reason .warn{color:#ff9f0a}
+.reason .ok{color:#3fb950}
+.reason .bad{color:#f85149}
 </style>
 </head>
 <body>
 
-<h2>⚡ 15m EMA60/120交叉 + MACD零轴过滤 (前50池)</h2>
+<h2>⚡ 15m EMA60/120 最近交叉 · MACD硬性过滤 (前50池)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -47,13 +50,13 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前50币种 (EMA60/120交叉)</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前50币种 (MACD硬性过滤)</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px;background:#21262d;color:#fff;border:1px solid #30363d;">⏱️ 开启 5m 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 15m EMA60/120 金叉 · MACD零轴之上 · 收阴进场</div>
+  <div class="crown L" id="longCrown">🟢 最接近做多信号</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -70,7 +73,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 15m EMA60/120 死叉 · MACD零轴之下 · 收阳进场</div>
+  <div class="crown S" id="shortCrown">🔴 最接近做空信号</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -93,7 +96,6 @@ const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed
 let isRunning=false;
 let timer5m=null;
 
-// ---------- EMA ----------
 function calcEMA(closes, period){
   if(closes.length<period) return [];
   const k=2/(period+1);
@@ -107,7 +109,6 @@ function calcEMA(closes, period){
   return ema;
 }
 
-// ---------- MACD 状态 ----------
 function calcMACDState(closes){
   if(closes.length<35) return null;
   const ema12=calcEMA(closes,12);
@@ -116,12 +117,13 @@ function calcMACDState(closes){
   const dea=calcEMA(diff,9);
   const n=closes.length;
   const curDiff=diff[n-1], curDea=dea[n-1];
-  const isGoldenCross=curDiff>curDea;
-  const isDeadCross=curDiff<curDea;
-  return {isGoldenCross,isDeadCross,curDiff,curDea};
+  return {
+    isGoldenCross:curDiff>curDea,
+    isDeadCross:curDiff<curDea,
+    curDiff,curDea
+  };
 }
 
-// ---------- OKX请求 ----------
 async function fetchOKX(path){
   const targetUrl='https://www.okx.com'+path;
   const ctrl=new AbortController();
@@ -158,8 +160,8 @@ async function startScan(){
   $('cardLong').style.display='none';
   $('cardShort').style.display='none';
 
-  let longCandidates=[];
-  let shortCandidates=[];
+  let allLong=[];
+  let allShort=[];
 
   try{
     const tickerRes=await fetchOKX('/api/v5/market/tickers?instType=SWAP');
@@ -188,12 +190,10 @@ async function startScan(){
       return Promise.all(ret);
     };
 
-    $('statusText').innerText="50池 15m EMA60/120交叉扫描中...";
+    $('statusText').innerText="50池 15m EMA60/120 最近交叉扫描中...";
 
     await asyncPool(10,top50,async(base)=>{
       const instId=`${base}-USDT-SWAP`;
-
-      // 需要至少120根15m K线，limit=300足够
       const kr15=await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=300`);
 
       done++;
@@ -206,7 +206,6 @@ async function startScan(){
       const k15=parseK(kr15.data);
       const n=k15.c.length;
 
-      // EMA60 / EMA120
       const ema60=calcEMA(k15.c,60);
       const ema120=calcEMA(k15.c,120);
       if(ema60.length<2||ema120.length<2) return;
@@ -214,53 +213,39 @@ async function startScan(){
       const curE60=ema60[n-1],curE120=ema120[n-1];
       const prevE60=ema60[n-2],prevE120=ema120[n-2];
 
-      // 金叉/死叉判断
-      const goldenCross=prevE60<=prevE120 && curE60>curE120;
-      const deadCross=prevE60>=prevE120 && curE60<curE120;
-
-      // 即将金叉：尚未金叉，但EMA60向上且差值缩小
-      const nearGolden=(curE60<=curE120)&&(curE60>prevE60);
-      // 即将死叉：尚未死叉，但EMA60向下且差值缩小
-      const nearDead=(curE60>=curE120)&&(curE60<prevE60);
-
-      // MACD 零轴判断
       const macd=calcMACDState(k15.c);
       if(!macd) return;
 
-      // 收阴/收阳
       const isBearish=k15.c[n-1]<k15.o[n-1];
       const isBullish=k15.c[n-1]>k15.o[n-1];
 
-      // ===== 做多候选 =====
-      if((goldenCross||nearGolden) && macd.curDiff>0 && isBearish){
-        const gap=Math.abs(curE60-curE120);
-        const entry=k15.c[n-1];
-        const sl=k15.l[n-1]*0.998;
-        const risk=entry-sl;
-        const prevHigh=Math.max(...k15.h.slice(-50,-1));
-        let tp=prevHigh;
-        if(tp-entry<risk*3) tp=entry+risk*3;
+      const rawGap=Math.abs(curE60-curE120);
+      const normGap=rawGap/curE120;
 
-        longCandidates.push({
-          base,entry,sl,tp,risk,gap,
-          desc:`15m EMA60/120${goldenCross?'刚刚金叉':'即将金叉'}，MACD零轴之上(DIFF=${macd.curDiff.toFixed(6)})，当前收阴回调进场。`
-        });
+      const goldenCross=prevE60<=prevE120 && curE60>curE120;
+      const deadCross=prevE60>=prevE120 && curE60<curE120;
+      const nearGolden=(curE60<=curE120)&&(curE60>prevE60);
+      const nearDead=(curE60>=curE120)&&(curE60<prevE60);
+
+      const isLongBias = curE60 > curE120;
+
+      const info = {
+        base, entry:k15.c[n-1],
+        rawGap, normGap, isLongBias,
+        goldenCross, deadCross, nearGolden, nearDead,
+        macdDiff:macd.curDiff,
+        isBearish, isBullish,
+        e60:curE60, e120:curE120
+      };
+
+      // ===== MACD 硬性过滤 =====
+      // 做多：MACD 必须在零轴之上 (diff > 0)
+      if(macd.curDiff > 0){
+        allLong.push(info);
       }
-
-      // ===== 做空候选 =====
-      if((deadCross||nearDead) && macd.curDiff<0 && isBullish){
-        const gap=Math.abs(curE60-curE120);
-        const entry=k15.c[n-1];
-        const sl=k15.h[n-1]*1.002;
-        const risk=sl-entry;
-        const prevLow=Math.min(...k15.l.slice(-50,-1));
-        let tp=prevLow;
-        if(entry-tp<risk*3) tp=entry-risk*3;
-
-        shortCandidates.push({
-          base,entry,sl,tp,risk,gap,
-          desc:`15m EMA60/120${deadCross?'刚刚死叉':'即将死叉'}，MACD零轴之下(DIFF=${macd.curDiff.toFixed(6)})，当前收阳反弹进场。`
-        });
+      // 做空：MACD 必须在零轴之下 (diff < 0)
+      if(macd.curDiff < 0){
+        allShort.push(info);
       }
     });
 
@@ -271,44 +256,95 @@ async function startScan(){
       return;
     }
 
-    // 按 gap 升序排序，取最接近的一个
-    longCandidates.sort((a,b)=>a.gap-b.gap);
-    shortCandidates.sort((a,b)=>a.gap-b.gap);
+    // ===== 排序：按归一化gap升序（最接近交叉的排第一） =====
+    // 但优先顺序：刚刚金叉/即将金叉 > 多头排列 > 其他
+    allLong.sort((a,b)=>{
+      // 先按是否处于多头排列（EMA60>EMA120）分组
+      const aLong = a.isLongBias ? 0 : 1;
+      const bLong = b.isLongBias ? 0 : 1;
+      if(aLong !== bLong) return aLong - bLong;
+      return a.normGap - b.normGap;
+    });
 
-    $('statusText').innerText=`扫描完成：多头 ${longCandidates.length} 个，空头 ${shortCandidates.length} 个`;
+    allShort.sort((a,b)=>{
+      // 空头排列（EMA60<EMA120）优先
+      const aShort = !a.isLongBias ? 0 : 1;
+      const bShort = !b.isLongBias ? 0 : 1;
+      if(aShort !== bShort) return aShort - bShort;
+      return a.normGap - b.normGap;
+    });
 
-    // 多头卡片
-    if(longCandidates.length>0){
+    const bestLong = allLong[0];
+    const bestShort = allShort[0];
+
+    $('statusText').innerText=`扫描完成：MACD硬性过滤后 多头池${allLong.length}个 空头池${allShort.length}个`;
+
+    // ========== 展示多头 ==========
+    if(bestLong){
       $('cardLong').style.display='block';
-      const best=longCandidates[0];
-      $('longCoin').innerText=best.base;
-      $('longEntry').innerText=px(best.entry);
-      $('longSL').innerText=px(best.sl);
-      $('longTP').innerText=px(best.tp);
-      $('longRR').innerText=`1 : ${(Math.abs(best.tp-best.entry)/best.risk).toFixed(1)}`;
-      $('longReasons').innerHTML=`<b>形态解析：</b> ${best.desc}<br><b>EMA差值：</b> ${best.gap.toFixed(6)}（越小越接近交叉）`;
-    }else{
-      $('cardLong').style.display='block';
-      $('longCoin').innerText="暂无";
-      $('longEntry').innerText="--";$('longSL').innerText="--";$('longTP').innerText="--";$('longRR').innerText="--";
-      $('longReasons').innerHTML=`暂无符合条件的做多标的（15m EMA60/120金叉或即将金叉 + MACD零轴之上 + 收阴）。`;
+      const b=bestLong;
+
+      const entry=b.entry;
+      const sl=entry*0.985;
+      const risk=Math.abs(entry-sl);
+      const tp=entry+risk*3;
+
+      $('longCoin').innerText=b.base;
+      $('longEntry').innerText=px(entry);
+      $('longSL').innerText=px(sl);
+      $('longTP').innerText=px(tp);
+      $('longRR').innerText=`1 : 3.0`;
+
+      let stateTag='';
+      if(b.goldenCross) stateTag='刚刚金叉';
+      else if(b.nearGolden) stateTag='即将金叉';
+      else if(b.isLongBias) stateTag='多头排列(未交叉)';
+      else stateTag='空头偏向';
+
+      $('longCrown').innerText=`🟢 ${b.base} · ${stateTag}`;
+
+      let reasons=`<b>币种：</b>${b.base}　<b>状态：</b><span class="${b.isLongBias?'ok':'bad'}">${stateTag}</span><br>`;
+      reasons+=`<b>EMA60：</b>${px(b.e60)}　<b>EMA120：</b>${px(b.e120)}<br>`;
+      reasons+=`<b>归一化差值：</b>${(b.normGap*100).toFixed(2)}%（越小越接近交叉）<br>`;
+      reasons+=`<b>MACD DIFF：</b>${b.macdDiff.toFixed(6)}　<span class="ok">零轴之上✓（硬性条件已满足）</span><br>`;
+      reasons+=`<b>当前K线：</b>${b.isBearish?'<span class="ok">收阴✓（进场确认）</span>':'<span class="warn">收阳（未收阴，仅预警）</span>'}<br>`;
+      reasons+=`<b>筛选逻辑：</b>MACD零轴之上为硬性条件，在此前提下按EMA60/120归一化差值升序，取最接近交叉的标的。`;
+
+      $('longReasons').innerHTML=reasons;
     }
 
-    // 空头卡片
-    if(shortCandidates.length>0){
+    // ========== 展示空头 ==========
+    if(bestShort){
       $('cardShort').style.display='block';
-      const best=shortCandidates[0];
-      $('shortCoin').innerText=best.base;
-      $('shortEntry').innerText=px(best.entry);
-      $('shortSL').innerText=px(best.sl);
-      $('shortTP').innerText=px(best.tp);
-      $('shortRR').innerText=`1 : ${(Math.abs(best.tp-best.entry)/best.risk).toFixed(1)}`;
-      $('shortReasons').innerHTML=`<b>形态解析：</b> ${best.desc}<br><b>EMA差值：</b> ${best.gap.toFixed(6)}（越小越接近交叉）`;
-    }else{
-      $('cardShort').style.display='block';
-      $('shortCoin').innerText="暂无";
-      $('shortEntry').innerText="--";$('shortSL').innerText="--";$('shortTP').innerText="--";$('shortRR').innerText="--";
-      $('shortReasons').innerHTML=`暂无符合条件的做空标的（15m EMA60/120死叉或即将死叉 + MACD零轴之下 + 收阳）。`;
+      const b=bestShort;
+
+      const entry=b.entry;
+      const sl=entry*1.015;
+      const risk=Math.abs(sl-entry);
+      const tp=entry-risk*3;
+
+      $('shortCoin').innerText=b.base;
+      $('shortEntry').innerText=px(entry);
+      $('shortSL').innerText=px(sl);
+      $('shortTP').innerText=px(tp);
+      $('shortRR').innerText=`1 : 3.0`;
+
+      let stateTag='';
+      if(b.deadCross) stateTag='刚刚死叉';
+      else if(b.nearDead) stateTag='即将死叉';
+      else if(!b.isLongBias) stateTag='空头排列(未交叉)';
+      else stateTag='多头偏向';
+
+      $('shortCrown').innerText=`🔴 ${b.base} · ${stateTag}`;
+
+      let reasons=`<b>币种：</b>${b.base}　<b>状态：</b><span class="${!b.isLongBias?'ok':'bad'}">${stateTag}</span><br>`;
+      reasons+=`<b>EMA60：</b>${px(b.e60)}　<b>EMA120：</b>${px(b.e120)}<br>`;
+      reasons+=`<b>归一化差值：</b>${(b.normGap*100).toFixed(2)}%（越小越接近交叉）<br>`;
+      reasons+=`<b>MACD DIFF：</b>${b.macdDiff.toFixed(6)}　<span class="ok">零轴之下✓（硬性条件已满足）</span><br>`;
+      reasons+=`<b>当前K线：</b>${b.isBullish?'<span class="ok">收阳✓（进场确认）</span>':'<span class="warn">收阴（未收阳，仅预警）</span>'}<br>`;
+      reasons+=`<b>筛选逻辑：</b>MACD零轴之下为硬性条件，在此前提下按EMA60/120归一化差值升序，取最接近交叉的标的。`;
+
+      $('shortReasons').innerHTML=reasons;
     }
 
   }catch(e){
@@ -333,7 +369,7 @@ function toggleAuto(){
   btn.classList.add('stop');
 
   startScan();
-  timer5m=setInterval(()=>{startScan();},5*60000); // 5分钟一次
+  timer5m=setInterval(()=>{startScan();},5*60000);
 }
 
 $('btnScan').onclick=startScan;
