@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>日线MA20 + 4H EMA5/20 + 1H回调EMA20 (前200池)</title>
+<title>日线即将金叉/死叉 + 4H回踩不破 + 1H进场 (前200池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -42,7 +42,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 日线MA20 + 4H EMA5/20 + 1H回调EMA20 (前200池)</h2>
+<h2>⚡ 日线即将金叉/死叉 + 4H回踩不破 + 1H进场 (前200池)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -56,7 +56,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
 <div id="cardLong" class="card L">
-  <div class="crown L" id="longCrown">🟢 日线MA20之上 · 4H EMA金叉 · 1H回调EMA20收阴</div>
+  <div class="crown L" id="longCrown">🟢 日线即将金叉 · 4H回踩不破 · 1H进场</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -73,7 +73,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="cardShort" class="card S">
-  <div class="crown S" id="shortCrown">🔴 日线MA20之下 · 4H EMA死叉 · 1H回调EMA20收阳</div>
+  <div class="crown S" id="shortCrown">🔴 日线即将死叉 · 4H反抽不破 · 1H进场</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -96,6 +96,7 @@ const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed
 let isRunning=false;
 let timer15m=null;
 
+// === 原版 EMA ===
 function calcEMA(closes, period){
   if(closes.length<period) return [];
   const k=2/(period+1);
@@ -107,6 +108,7 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
+// === 原版 MA ===
 function calcMA(closes, period){
   if(closes.length<period) return [];
   const ma=[];
@@ -119,6 +121,7 @@ function calcMA(closes, period){
   return ma;
 }
 
+// === 原版抓取（完全不动） ===
 async function fetchOKX(path){
   const targetUrl='https://www.okx.com'+path;
   const ctrl=new AbortController();
@@ -136,6 +139,7 @@ async function fetchOKX(path){
   }
 }
 
+// === 原版解析（完全不动） ===
 function parseK(d){
   const o=[],h=[],l=[],c=[];
   const closed=d.filter(x=>x[8]==='1').reverse();
@@ -184,15 +188,15 @@ async function startScan(){
       return Promise.all(ret);
     };
 
-    $('statusText').innerText="前200池 日线+4H+1H 共振扫描中...";
+    $('statusText').innerText="前200池 日线即将交叉 + 4H回踩 + 1H进场扫描中...";
 
     await asyncPool(12,top200,async(base)=>{
       const instId=`${base}-USDT-SWAP`;
 
       const [kr1d,kr4h,kr1h]=await Promise.all([
-        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1D&limit=50`),
-        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=60`),
-        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=100`)
+        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1D&limit=80`),
+        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=80`),
+        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=80`)
       ]);
 
       done++;
@@ -201,7 +205,7 @@ async function startScan(){
       if(kr1d.err||kr4h.err||kr1h.err||!kr1d.data||!kr4h.data||!kr1h.data){
         fail++; return;
       }
-      if(kr1d.data.length<25||kr4h.data.length<25||kr1h.data.length<30){
+      if(kr1d.data.length<40||kr4h.data.length<40||kr1h.data.length<40){
         fail++; return;
       }
 
@@ -213,85 +217,83 @@ async function startScan(){
       const n4h=k4h.c.length;
       const n1h=k1h.c.length;
 
-      // ===== 日线趋势 MA20 =====
-      const ma20d=calcMA(k1d.c,20);
-      let aboveCount=0, belowCount=0;
-      for(let i=Math.max(0,n1d-3);i<n1d;i++){
-        if(!isNaN(ma20d[i])){
-          if(k1d.c[i]>ma20d[i]) aboveCount++;
-          else if(k1d.c[i]<ma20d[i]) belowCount++;
-        }
-      }
-      const dailyLong=aboveCount>=2;
-      const dailyShort=belowCount>=2;
-      if(!dailyLong && !dailyShort) return;
+      // ===== 日线：EMA5 与 EMA20 即将金叉 / 即将死叉 =====
+      const ema5_1d=calcEMA(k1d.c,5);
+      const ema20_1d=calcEMA(k1d.c,20);
+      const curE5_1d=ema5_1d[n1d-1], curE20_1d=ema20_1d[n1d-1];
+      const prevE5_1d=ema5_1d[n1d-2], prevE20_1d=ema20_1d[n1d-2];
+      if(isNaN(curE5_1d)||isNaN(curE20_1d)||isNaN(prevE5_1d)||isNaN(prevE20_1d)) return;
 
-      // ===== 4H EMA5/20 =====
-      const ema5_4h=calcEMA(k4h.c,5);
+      // 即将金叉：EMA5仍在EMA20下方，但差值在缩小且EMA5向上
+      const dailyNearGolden = (curE5_1d<=curE20_1d) && (curE5_1d>prevE5_1d) && ((curE20_1d-curE5_1d)<(prevE20_1d-prevE5_1d));
+      // 即将死叉：EMA5仍在EMA20上方，但差值在缩小且EMA5向下
+      const dailyNearDead = (curE5_1d>=curE20_1d) && (curE5_1d<prevE5_1d) && ((curE5_1d-curE20_1d)<(prevE5_1d-prevE20_1d));
+      // 刚刚金叉/死叉也算临近
+      const dailyJustGolden = prevE5_1d<=prevE20_1d && curE5_1d>curE20_1d;
+      const dailyJustDead = prevE5_1d>=prevE20_1d && curE5_1d<curE20_1d;
+
+      const dailyLongSignal = dailyNearGolden || dailyJustGolden;
+      const dailyShortSignal = dailyNearDead || dailyJustDead;
+      if(!dailyLongSignal && !dailyShortSignal) return;
+
+      const dailyGap = Math.abs(curE5_1d-curE20_1d)/curE20_1d;
+
+      // ===== 4H：回踩不破（多头） / 反抽不破（空头） =====
       const ema20_4h=calcEMA(k4h.c,20);
-      const curE5_4h=ema5_4h[n4h-1], curE20_4h=ema20_4h[n4h-1];
-      const prevE5_4h=ema5_4h[n4h-2], prevE20_4h=ema20_4h[n4h-2];
-      if(isNaN(curE5_4h)||isNaN(curE20_4h)||isNaN(prevE5_4h)||isNaN(prevE20_4h)) return;
+      const curE20_4h=ema20_4h[n4h-1];
+      if(isNaN(curE20_4h)) return;
 
-      const golden4h = prevE5_4h<=prevE20_4h && curE5_4h>curE20_4h;
-      const dead4h = prevE5_4h>=prevE20_4h && curE5_4h<curE20_4h;
-      const nearGolden4h = (curE5_4h<=curE20_4h) && (curE5_4h>prevE5_4h);
-      const nearDead4h = (curE5_4h>=curE20_4h) && (curE5_4h<prevE5_4h);
-      const isLongBias4h = curE5_4h>curE20_4h;
-      const normGap4h = Math.abs(curE5_4h-curE20_4h)/curE20_4h;
+      const c4=k4h.c[n4h-1], o4=k4h.o[n4h-1], l4=k4h.l[n4h-1], h4=k4h.h[n4h-1];
+      // 多头回踩不破：4H低点触及/接近EMA20，但收盘收在EMA20上方（影线插针不破）
+      const holdLong4h = (l4 <= curE20_4h*1.005) && (c4 >= curE20_4h*0.998);
+      // 空头反抽不破：4H高点触及/接近EMA20，但收盘压在EMA20下方
+      const holdShort4h = (h4 >= curE20_4h*0.995) && (c4 <= curE20_4h*1.002);
 
-      // ===== 1H 回调/回踩/突破 EMA20 =====
+      // ===== 1H：进场确认 =====
       const ema20_1h=calcEMA(k1h.c,20);
       const curE20_1h=ema20_1h[n1h-1];
       if(isNaN(curE20_1h)) return;
 
-      const curClose=k1h.c[n1h-1];
-      const curOpen=k1h.o[n1h-1];
-      const curLow=k1h.l[n1h-1];
-      const curHigh=k1h.h[n1h-1];
+      const c1=k1h.c[n1h-1], o1=k1h.o[n1h-1], l1=k1h.l[n1h-1], h1=k1h.h[n1h-1];
+      const isBearish1h=c1<o1;
+      const isBullish1h=c1>o1;
 
-      const isBearish1h=curClose<curOpen;
-      const isBullish1h=curClose>curOpen;
-
-      // 做多：1H回踩EMA20（低点触及/接近EMA20，收盘站回）
-      const pullbackLong1h = curLow <= curE20_1h*1.004 && curClose >= curE20_1h*0.997;
-      // 做多突破：1H收盘突破EMA20（刚从下方上穿或站上）
-      const breakoutLong1h = curClose > curE20_1h && k1h.c[n1h-2] <= ema20_1h[n1h-2];
-
-      // 做空：1H反抽EMA20（高点触及/接近EMA20，收盘压回）
-      const pullbackShort1h = curHigh >= curE20_1h*0.996 && curClose <= curE20_1h*1.003;
-      // 做空突破：1H收盘跌破EMA20
-      const breakoutShort1h = curClose < curE20_1h && k1h.c[n1h-2] >= ema20_1h[n1h-2];
+      // 多头1H进场：回踩EMA20附近收阳/收阴企稳，或突破
+      const triggerLong1h = (l1 <= curE20_1h*1.005 && c1 >= curE20_1h*0.997) || (c1 > curE20_1h && k1h.c[n1h-2] <= ema20_1h[n1h-2]);
+      // 空头1H进场：反抽EMA20附近收阴/收阳承压，或跌破
+      const triggerShort1h = (h1 >= curE20_1h*0.995 && c1 <= curE20_1h*1.003) || (c1 < curE20_1h && k1h.c[n1h-2] >= ema20_1h[n1h-2]);
 
       // ===== 做多 =====
-      if(dailyLong && (golden4h || isLongBias4h || nearGolden4h) && (pullbackLong1h || breakoutLong1h) && isBearish1h){
-        const entry=curClose;
-        const sl=curLow*0.998;
+      if(dailyLongSignal && holdLong4h && triggerLong1h){
+        const entry=c1;
+        const sl=Math.min(l1, l4)*0.997;
         const risk=entry-sl;
         let prevHigh=Math.max(...k1h.h.slice(-50,-1));
         let tp=prevHigh;
         if(tp-entry<risk*3) tp=entry+risk*3;
 
-        const trigger = breakoutLong1h ? '突破EMA20' : '回踩EMA20';
+        const dailyTag = dailyJustGolden ? '刚刚金叉' : '即将金叉';
         longCandidates.push({
-          base,entry,sl,tp,risk,normGap4h,
-          desc:`日线收盘在MA20之上（多头大趋势）；4H EMA5/20${golden4h?'刚刚金叉':'多头排列/即将金叉'}；1H ${trigger}(${px(curE20_1h)}) 且收阴进场。`
+          base,entry,sl,tp,risk,
+          sortKey:dailyGap,
+          desc:`日线EMA5/20${dailyTag}（差值${(dailyGap*100).toFixed(2)}%）；4H回踩EMA20(${px(curE20_4h)})不破且收盘守住；1H回踩/突破EMA20(${px(curE20_1h)})确认进场。`
         });
       }
 
       // ===== 做空 =====
-      if(dailyShort && (dead4h || !isLongBias4h || nearDead4h) && (pullbackShort1h || breakoutShort1h) && isBullish1h){
-        const entry=curClose;
-        const sl=curHigh*1.002;
+      if(dailyShortSignal && holdShort4h && triggerShort1h){
+        const entry=c1;
+        const sl=Math.max(h1, h4)*1.003;
         const risk=sl-entry;
         let prevLow=Math.min(...k1h.l.slice(-50,-1));
         let tp=prevLow;
         if(entry-tp<risk*3) tp=entry-risk*3;
 
-        const trigger = breakoutShort1h ? '跌破EMA20' : '反抽EMA20';
+        const dailyTag = dailyJustDead ? '刚刚死叉' : '即将死叉';
         shortCandidates.push({
-          base,entry,sl,tp,risk,normGap4h,
-          desc:`日线收盘在MA20之下（空头大趋势）；4H EMA5/20${dead4h?'刚刚死叉':'空头排列/即将死叉'}；1H ${trigger}(${px(curE20_1h)}) 且收阳进场。`
+          base,entry,sl,tp,risk,
+          sortKey:dailyGap,
+          desc:`日线EMA5/20${dailyTag}（差值${(dailyGap*100).toFixed(2)}%）；4H反抽EMA20(${px(curE20_4h)})不破且收盘压在下方；1H反抽/跌破EMA20(${px(curE20_1h)})确认进场。`
         });
       }
     });
@@ -303,8 +305,9 @@ async function startScan(){
       return;
     }
 
-    longCandidates.sort((a,b)=>a.normGap4h-b.normGap4h);
-    shortCandidates.sort((a,b)=>a.normGap4h-b.normGap4h);
+    // 按日线接近程度排序，越小越接近金叉/死叉
+    longCandidates.sort((a,b)=>a.sortKey-b.sortKey);
+    shortCandidates.sort((a,b)=>a.sortKey-b.sortKey);
 
     $('statusText').innerText=`扫描完成：多头 ${longCandidates.length} 个，空头 ${shortCandidates.length} 个`;
 
@@ -316,13 +319,13 @@ async function startScan(){
       $('longSL').innerText=px(best.sl);
       $('longTP').innerText=px(best.tp);
       $('longRR').innerText=`1 : ${(Math.abs(best.tp-best.entry)/best.risk).toFixed(1)}`;
-      $('longCrown').innerText=`🟢 ${best.base} · 日线MA20之上 + 4H EMA金叉`;
-      $('longReasons').innerHTML=`<b>形态解析：</b> ${best.desc}<br><b>4H接近度：</b> ${(best.normGap4h*100).toFixed(2)}%（越小越接近交叉）`;
+      $('longCrown').innerText=`🟢 ${best.base} · 日线${best.desc.includes('刚刚')?'刚刚金叉':'即将金叉'} · 4H回踩不破`;
+      $('longReasons').innerHTML=`<b>形态解析：</b> ${best.desc}<br><b>日线接近度：</b> ${(best.sortKey*100).toFixed(2)}%（越小越接近交叉）`;
     }else{
       $('cardLong').style.display='block';
       $('longCoin').innerText="暂无";
       $('longEntry').innerText="--";$('longSL').innerText="--";$('longTP').innerText="--";$('longRR').innerText="--";
-      $('longReasons').innerHTML=`暂无符合条件的做多标的（日线MA20之上 + 4H EMA5/20金叉或即将金叉 + 1H回调/突破EMA20收阴）。`;
+      $('longReasons').innerHTML=`暂无符合条件的做多标的（日线EMA5/20即将/刚刚金叉 + 4H回踩EMA20不破 + 1H进场确认）。`;
     }
 
     if(shortCandidates.length>0){
@@ -333,13 +336,13 @@ async function startScan(){
       $('shortSL').innerText=px(best.sl);
       $('shortTP').innerText=px(best.tp);
       $('shortRR').innerText=`1 : ${(Math.abs(best.tp-best.entry)/best.risk).toFixed(1)}`;
-      $('shortCrown').innerText=`🔴 ${best.base} · 日线MA20之下 + 4H EMA死叉`;
-      $('shortReasons').innerHTML=`<b>形态解析：</b> ${best.desc}<br><b>4H接近度：</b> ${(best.normGap4h*100).toFixed(2)}%（越小越接近交叉）`;
+      $('shortCrown').innerText=`🔴 ${best.base} · 日线${best.desc.includes('刚刚')?'刚刚死叉':'即将死叉'} · 4H反抽不破`;
+      $('shortReasons').innerHTML=`<b>形态解析：</b> ${best.desc}<br><b>日线接近度：</b> ${(best.sortKey*100).toFixed(2)}%（越小越接近交叉）`;
     }else{
       $('cardShort').style.display='block';
       $('shortCoin').innerText="暂无";
       $('shortEntry').innerText="--";$('shortSL').innerText="--";$('shortTP').innerText="--";$('shortRR').innerText="--";
-      $('shortReasons').innerHTML=`暂无符合条件的做空标的（日线MA20之下 + 4H EMA5/20死叉或即将死叉 + 1H回调/跌破EMA20收阳）。`;
+      $('shortReasons').innerHTML=`暂无符合条件的做空标的（日线EMA5/20即将/刚刚死叉 + 4H反抽EMA20不破 + 1H进场确认）。`;
     }
 
   }catch(e){
