@@ -53,7 +53,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 <button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前50币种 (MACD硬性过滤)</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px;background:#21262d;color:#fff;border:1px solid #30363d;">⏱️ 开启 5m 自动巡航</button>
 
-<div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
+<div class="error-box" id="errorBox">⚠️ 网络请求超时或接口异常，请稍后重试！</div>
 
 <div id="cardLong" class="card L">
   <div class="crown L" id="longCrown">🟢 最接近做多信号</div>
@@ -96,19 +96,21 @@ const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed
 let isRunning=false;
 let timer5m=null;
 
+// ---------- EMA（返回与收盘价等长的数组，前面补NaN，避免索引错位） ----------
 function calcEMA(closes, period){
   if(closes.length<period) return [];
   const k=2/(period+1);
-  const ema=[];
+  const ema=new Array(closes.length).fill(NaN);
   let s=0;
   for(let i=0;i<period;i++) s+=closes[i];
-  ema.push(s/period);
+  ema[period-1]=s/period;
   for(let i=period;i<closes.length;i++){
-    ema.push(closes[i]*k + ema[ema.length-1]*(1-k));
+    ema[i]=closes[i]*k + ema[i-1]*(1-k);
   }
   return ema;
 }
 
+// ---------- MACD 状态 ----------
 function calcMACDState(closes){
   if(closes.length<35) return null;
   const ema12=calcEMA(closes,12);
@@ -117,6 +119,7 @@ function calcMACDState(closes){
   const dea=calcEMA(diff,9);
   const n=closes.length;
   const curDiff=diff[n-1], curDea=dea[n-1];
+  if(isNaN(curDiff)||isNaN(curDea)) return null;
   return {
     isGoldenCross:curDiff>curDea,
     isDeadCross:curDiff<curDea,
@@ -141,12 +144,15 @@ async function fetchOKX(path){
   }
 }
 
+// 直接反转，不依赖 confirm 字段，避免过滤掉全部数据
 function parseK(d){
   const o=[],h=[],l=[],c=[];
-  const closed=d.filter(x=>x[8]==='1').reverse();
-  for(const x of closed){
-    o.push(parseFloat(x[1]));h.push(parseFloat(x[2]));
-    l.push(parseFloat(x[3]));c.push(parseFloat(x[4]));
+  const arr=[...d].reverse();
+  for(const x of arr){
+    const oo=parseFloat(x[1]), hh=parseFloat(x[2]), ll=parseFloat(x[3]), cc=parseFloat(x[4]);
+    if(!isNaN(oo)&&!isNaN(hh)&&!isNaN(ll)&&!isNaN(cc)){
+      o.push(oo);h.push(hh);l.push(ll);c.push(cc);
+    }
   }
   return{o,h,l,c};
 }
@@ -177,6 +183,7 @@ async function startScan(){
     const top50=usdtList.slice(0,50).map(t=>t.instId.split('-')[0]);
     let done=0;
     let fail=0;
+    let validCount=0;
 
     const asyncPool=async(limit,array,iterFn)=>{
       const ret=[],executing=new Set();
@@ -199,22 +206,27 @@ async function startScan(){
       done++;
       $('progressBar').style.width=`${Math.round((done/50)*100)}%`;
 
-      if(kr15.err||!kr15.data||kr15.data.length<130){
+      if(kr15.err||!kr15.data||kr15.data.length<125){
         fail++;return;
       }
 
       const k15=parseK(kr15.data);
       const n=k15.c.length;
 
+      // 需要足够数据计算 EMA120
+      if(n<125) return;
+
       const ema60=calcEMA(k15.c,60);
       const ema120=calcEMA(k15.c,120);
-      if(ema60.length<2||ema120.length<2) return;
+      const curE60=ema60[n-1], curE120=ema120[n-1];
+      const prevE60=ema60[n-2], prevE120=ema120[n-2];
 
-      const curE60=ema60[n-1],curE120=ema120[n-1];
-      const prevE60=ema60[n-2],prevE120=ema120[n-2];
+      if(isNaN(curE60)||isNaN(curE120)||isNaN(prevE60)||isNaN(prevE120)) return;
 
       const macd=calcMACDState(k15.c);
       if(!macd) return;
+
+      validCount++;
 
       const isBearish=k15.c[n-1]<k15.o[n-1];
       const isBullish=k15.c[n-1]>k15.o[n-1];
@@ -239,27 +251,20 @@ async function startScan(){
       };
 
       // ===== MACD 硬性过滤 =====
-      // 做多：MACD 必须在零轴之上 (diff > 0)
-      if(macd.curDiff > 0){
-        allLong.push(info);
-      }
-      // 做空：MACD 必须在零轴之下 (diff < 0)
-      if(macd.curDiff < 0){
-        allShort.push(info);
-      }
+      if(macd.curDiff > 0) allLong.push(info);
+      if(macd.curDiff < 0) allShort.push(info);
     });
 
     $('progressWrap').style.display='none';
 
-    if(fail>=45){
+    if(validCount===0){
       $('errorBox').style.display='block';
+      $('statusText').innerText=`扫描异常：有效币种0个（失败${fail}个）`;
       return;
     }
 
-    // ===== 排序：按归一化gap升序（最接近交叉的排第一） =====
-    // 但优先顺序：刚刚金叉/即将金叉 > 多头排列 > 其他
+    // ===== 排序 =====
     allLong.sort((a,b)=>{
-      // 先按是否处于多头排列（EMA60>EMA120）分组
       const aLong = a.isLongBias ? 0 : 1;
       const bLong = b.isLongBias ? 0 : 1;
       if(aLong !== bLong) return aLong - bLong;
@@ -267,7 +272,6 @@ async function startScan(){
     });
 
     allShort.sort((a,b)=>{
-      // 空头排列（EMA60<EMA120）优先
       const aShort = !a.isLongBias ? 0 : 1;
       const bShort = !b.isLongBias ? 0 : 1;
       if(aShort !== bShort) return aShort - bShort;
@@ -277,13 +281,12 @@ async function startScan(){
     const bestLong = allLong[0];
     const bestShort = allShort[0];
 
-    $('statusText').innerText=`扫描完成：MACD硬性过滤后 多头池${allLong.length}个 空头池${allShort.length}个`;
+    $('statusText').innerText=`扫描完成：有效${validCount}个｜多头池${allLong.length}个｜空头池${allShort.length}个`;
 
-    // ========== 展示多头 ==========
+    // ========== 多头 ==========
     if(bestLong){
       $('cardLong').style.display='block';
       const b=bestLong;
-
       const entry=b.entry;
       const sl=entry*0.985;
       const risk=Math.abs(entry-sl);
@@ -306,18 +309,17 @@ async function startScan(){
       let reasons=`<b>币种：</b>${b.base}　<b>状态：</b><span class="${b.isLongBias?'ok':'bad'}">${stateTag}</span><br>`;
       reasons+=`<b>EMA60：</b>${px(b.e60)}　<b>EMA120：</b>${px(b.e120)}<br>`;
       reasons+=`<b>归一化差值：</b>${(b.normGap*100).toFixed(2)}%（越小越接近交叉）<br>`;
-      reasons+=`<b>MACD DIFF：</b>${b.macdDiff.toFixed(6)}　<span class="ok">零轴之上✓（硬性条件已满足）</span><br>`;
+      reasons+=`<b>MACD DIFF：</b>${b.macdDiff.toFixed(6)}　<span class="ok">零轴之上✓（硬性条件）</span><br>`;
       reasons+=`<b>当前K线：</b>${b.isBearish?'<span class="ok">收阴✓（进场确认）</span>':'<span class="warn">收阳（未收阴，仅预警）</span>'}<br>`;
-      reasons+=`<b>筛选逻辑：</b>MACD零轴之上为硬性条件，在此前提下按EMA60/120归一化差值升序，取最接近交叉的标的。`;
+      reasons+=`<b>筛选逻辑：</b>MACD零轴之上硬性过滤 → 多头排列优先 → 按EMA60/120归一化差值升序取最接近。`;
 
       $('longReasons').innerHTML=reasons;
     }
 
-    // ========== 展示空头 ==========
+    // ========== 空头 ==========
     if(bestShort){
       $('cardShort').style.display='block';
       const b=bestShort;
-
       const entry=b.entry;
       const sl=entry*1.015;
       const risk=Math.abs(sl-entry);
@@ -340,9 +342,9 @@ async function startScan(){
       let reasons=`<b>币种：</b>${b.base}　<b>状态：</b><span class="${!b.isLongBias?'ok':'bad'}">${stateTag}</span><br>`;
       reasons+=`<b>EMA60：</b>${px(b.e60)}　<b>EMA120：</b>${px(b.e120)}<br>`;
       reasons+=`<b>归一化差值：</b>${(b.normGap*100).toFixed(2)}%（越小越接近交叉）<br>`;
-      reasons+=`<b>MACD DIFF：</b>${b.macdDiff.toFixed(6)}　<span class="ok">零轴之下✓（硬性条件已满足）</span><br>`;
+      reasons+=`<b>MACD DIFF：</b>${b.macdDiff.toFixed(6)}　<span class="ok">零轴之下✓（硬性条件）</span><br>`;
       reasons+=`<b>当前K线：</b>${b.isBullish?'<span class="ok">收阳✓（进场确认）</span>':'<span class="warn">收阴（未收阳，仅预警）</span>'}<br>`;
-      reasons+=`<b>筛选逻辑：</b>MACD零轴之下为硬性条件，在此前提下按EMA60/120归一化差值升序，取最接近交叉的标的。`;
+      reasons+=`<b>筛选逻辑：</b>MACD零轴之下硬性过滤 → 空头排列优先 → 按EMA60/120归一化差值升序取最接近。`;
 
       $('shortReasons').innerHTML=reasons;
     }
@@ -350,6 +352,7 @@ async function startScan(){
   }catch(e){
     $('progressWrap').style.display='none';
     $('errorBox').style.display='block';
+    $('statusText').innerText="扫描异常，请重试";
   }
 }
 
