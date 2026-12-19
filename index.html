@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>日线EMA5/10/20发散 + 4H回踩EMA20 + 15m进场 (前100池·多空各前2)</title>
+<title>日线EMA5/20刚交叉 + 4H回踩不破 (前100池·全排列)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -16,33 +16,35 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .error-box{background:rgba(248,81,73,.15);border:1px solid #f85149;color:#f85149;padding:15px;border-radius:10px;text-align:center;font-weight:bold;margin-bottom:15px;display:none}
 .progress-wrap{background:#30363d;border-radius:10px;height:6px;margin-bottom:15px;overflow:hidden;display:none}
 .progress-bar{height:100%;width:0%;background:#3fb950;transition:width 0.1s}
-.card{background:#161b22;border:2px solid #30363d;border-radius:14px;padding:20px;margin-bottom:15px;position:relative;box-shadow:0 0 25px rgba(255,159,10,0.15);animation:pop 0.3s ease-out;display:none}
+.card{background:#161b22;border:2px solid #30363d;border-radius:14px;padding:16px;margin-bottom:12px;position:relative;box-shadow:0 0 20px rgba(255,159,10,0.12);animation:pop 0.25s ease-out}
 .card.L{border-color:#3fb950}
 .card.S{border-color:#f85149}
-@keyframes pop{0%{transform:scale(0.95);opacity:0}100%{transform:scale(1);opacity:1}}
-.crown{position:absolute;top:-14px;left:50%;transform:translateX(-50%);background:linear-gradient(90deg,#ff9f0a,#ffb347);color:#000;font-weight:800;font-size:12px;padding:4px 14px;border-radius:12px;box-shadow:0 4px 10px rgba(255,159,10,0.4);white-space:nowrap;max-width:95%;overflow:hidden;text-overflow:ellipsis}
-.crown.L{background:linear-gradient(90deg,#3fb950,#24a148);color:#fff}
-.crown.S{background:linear-gradient(90deg,#f85149,#d32f2f);color:#fff}
-.coin-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:15px;margin-top:10px;border-bottom:1px dashed #30363d;padding-bottom:12px}
-.coin-name{font-size:28px;font-weight:900;color:#fff}
-.coin-dir{font-size:15px;font-weight:700;padding:4px 12px;border-radius:8px}
+@keyframes pop{0%{transform:scale(0.97);opacity:0}100%{transform:scale(1);opacity:1}}
+.rank-badge{display:inline-block;background:#ff9f0a;color:#000;font-weight:800;font-size:11px;padding:2px 8px;border-radius:6px;margin-bottom:8px}
+.coin-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding-bottom:8px;border-bottom:1px dashed #30363d}
+.coin-name{font-size:22px;font-weight:900;color:#fff}
+.coin-dir{font-size:13px;font-weight:700;padding:3px 10px;border-radius:6px}
 .coin-dir.L{color:#3fb950;background:rgba(63,185,80,.15);border:1px solid #3fb950}
 .coin-dir.S{color:#f85149;background:rgba(248,81,73,.15);border:1px solid #f85149}
-.plan-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:15px}
-.plan-item{background:#0d1117;padding:10px;border-radius:10px;border:1px solid #30363d;text-align:center}
-.plan-item .lbl{font-size:12px;color:#8b949e;margin-bottom:4px}
-.plan-item .val{font-size:16px;font-weight:700;font-family:monospace}
+.plan-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px}
+.plan-item{background:#0d1117;padding:8px;border-radius:8px;border:1px solid #30363d;text-align:center}
+.plan-item .lbl{font-size:11px;color:#8b949e;margin-bottom:2px}
+.plan-item .val{font-size:14px;font-weight:700;font-family:monospace}
 .val.entry{color:#58a6ff}.val.sl{color:#f85149}.val.tp{color:#3fb950}.val.rr{color:#ff9f0a}
-.reason{background:#0d1117;padding:15px;border-radius:10px;border:1px solid #30363d;font-size:13px;line-height:1.7;color:#c9d1d9}
+.reason{background:#0d1117;padding:10px;border-radius:8px;border:1px solid #30363d;font-size:12px;line-height:1.6;color:#c9d1d9}
 .reason b{color:#fff}
 .reason .ok{color:#3fb950}
 .reason .warn{color:#ff9f0a}
 .reason .bad{color:#f85149}
+.section-title{font-size:15px;font-weight:800;margin:18px 0 10px;display:flex;align-items:center;gap:6px}
+.section-title.L{color:#3fb950}
+.section-title.S{color:#f85149}
+.empty-tip{text-align:center;color:#8b949e;padding:20px;font-size:13px;display:none}
 </style>
 </head>
 <body>
 
-<h2>⚡ 日线EMA5/10/20发散 + 4H回踩EMA20 + 15m进场 (前100池)</h2>
+<h2>⚡ 日线EMA5/20刚交叉 + 4H回踩不破 (前100池)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -50,82 +52,18 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前100币种 (多空各取最相近2个)</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前100币种 (全排列)</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px;background:#21262d;color:#fff;border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
-<!-- 多头 1 -->
-<div id="cardLong1" class="card L">
-  <div class="crown L" id="longCrown1">🟢 多头顶级候选 #1</div>
-  <div class="coin-head">
-    <div class="coin-name" id="longCoin1">--</div>
-    <div class="coin-dir L">LONG #1</div>
-  </div>
-  <div class="plan-grid">
-    <div class="plan-item"><div class="lbl">市价进场</div><div class="val entry" id="longEntry1">--</div></div>
-    <div class="plan-item"><div class="lbl">极窄防守</div><div class="val sl" id="longSL1">--</div></div>
-    <div class="plan-item"><div class="lbl">目标止盈</div><div class="val tp" id="longTP1">--</div></div>
-  </div>
-  <div style="text-align:center;font-size:15px;font-weight:bold;margin-bottom:15px;">
-    盈亏比：<span class="val rr" id="longRR1">--</span>
-  </div>
-  <div class="reason" id="longReasons1"></div>
-</div>
+<div class="section-title L" id="longTitle" style="display:none;">🟢 多头标的（按日线EMA5/20接近程度排序）</div>
+<div id="longList"></div>
+<div class="empty-tip" id="longEmpty">暂无符合条件的做多标的（日线EMA5/20刚金叉或即将金叉 + 4H回踩EMA20不破）。</div>
 
-<!-- 多头 2 -->
-<div id="cardLong2" class="card L">
-  <div class="crown L" id="longCrown2">🟢 多头候选 #2</div>
-  <div class="coin-head">
-    <div class="coin-name" id="longCoin2">--</div>
-    <div class="coin-dir L">LONG #2</div>
-  </div>
-  <div class="plan-grid">
-    <div class="plan-item"><div class="lbl">市价进场</div><div class="val entry" id="longEntry2">--</div></div>
-    <div class="plan-item"><div class="lbl">极窄防守</div><div class="val sl" id="longSL2">--</div></div>
-    <div class="plan-item"><div class="lbl">目标止盈</div><div class="val tp" id="longTP2">--</div></div>
-  </div>
-  <div style="text-align:center;font-size:15px;font-weight:bold;margin-bottom:15px;">
-    盈亏比：<span class="val rr" id="longRR2">--</span>
-  </div>
-  <div class="reason" id="longReasons2"></div>
-</div>
-
-<!-- 空头 1 -->
-<div id="cardShort1" class="card S">
-  <div class="crown S" id="shortCrown1">🔴 空头顶级候选 #1</div>
-  <div class="coin-head">
-    <div class="coin-name" id="shortCoin1">--</div>
-    <div class="coin-dir S">SHORT #1</div>
-  </div>
-  <div class="plan-grid">
-    <div class="plan-item"><div class="lbl">市价进场</div><div class="val entry" id="shortEntry1">--</div></div>
-    <div class="plan-item"><div class="lbl">极窄防守</div><div class="val sl" id="shortSL1">--</div></div>
-    <div class="plan-item"><div class="lbl">目标止盈</div><div class="val tp" id="shortTP1">--</div></div>
-  </div>
-  <div style="text-align:center;font-size:15px;font-weight:bold;margin-bottom:15px;">
-    盈亏比：<span class="val rr" id="shortRR1">--</span>
-  </div>
-  <div class="reason" id="shortReasons1"></div>
-</div>
-
-<!-- 空头 2 -->
-<div id="cardShort2" class="card S">
-  <div class="crown S" id="shortCrown2">🔴 空头候选 #2</div>
-  <div class="coin-head">
-    <div class="coin-name" id="shortCoin2">--</div>
-    <div class="coin-dir S">SHORT #2</div>
-  </div>
-  <div class="plan-grid">
-    <div class="plan-item"><div class="lbl">市价进场</div><div class="val entry" id="shortEntry2">--</div></div>
-    <div class="plan-item"><div class="lbl">极窄防守</div><div class="val sl" id="shortSL2">--</div></div>
-    <div class="plan-item"><div class="lbl">目标止盈</div><div class="val tp" id="shortTP2">--</div></div>
-  </div>
-  <div style="text-align:center;font-size:15px;font-weight:bold;margin-bottom:15px;">
-    盈亏比：<span class="val rr" id="shortRR2">--</span>
-  </div>
-  <div class="reason" id="shortReasons2"></div>
-</div>
+<div class="section-title S" id="shortTitle" style="display:none;">🔴 空头标的（按日线EMA5/20接近程度排序）</div>
+<div id="shortList"></div>
+<div class="empty-tip" id="shortEmpty">暂无符合条件的做空标的（日线EMA5/20刚死叉或即将死叉 + 4H反抽EMA20不破）。</div>
 
 <script>
 const $=i=>document.getElementById(i);
@@ -134,7 +72,7 @@ const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed
 let isRunning=false;
 let timer15m=null;
 
-// === 原版 EMA ===
+// === 原版 EMA（返回与closes等长，前面补NaN） ===
 function calcEMA(closes, period){
   if(closes.length<period) return [];
   const k=2/(period+1);
@@ -146,7 +84,7 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// === 抓取逻辑（增加备用域名 + 重试，避免4G单域名超时） ===
+// === 抓取逻辑（带备用域名+重试） ===
 async function fetchOKX(path){
   const hosts=['https://www.okx.com','https://aws.okx.com'];
   for(const host of hosts){
@@ -167,7 +105,7 @@ async function fetchOKX(path){
   return {err:'网络超时'};
 }
 
-// === 原版解析（完全不动） ===
+// === 原版解析 ===
 function parseK(d){
   const o=[],h=[],l=[],c=[];
   const closed=d.filter(x=>x[8]==='1').reverse();
@@ -178,51 +116,37 @@ function parseK(d){
   return{o,h,l,c};
 }
 
-// 渲染单个卡片
-function renderCard(prefix, idx, item, dir){
-  const cardId=prefix+(idx+1);
-  const crownId=prefix+'Crown'+(idx+1);
-  const coinId=prefix+'Coin'+(idx+1);
-  const entryId=prefix+'Entry'+(idx+1);
-  const slId=prefix+'SL'+(idx+1);
-  const tpId=prefix+'TP'+(idx+1);
-  const rrId=prefix+'RR'+(idx+1);
-  const reasonsId=prefix+'Reasons'+(idx+1);
+// 渲染单个列表项
+function renderItem(item, dir, index){
+  const dirClass = dir==='L'?'L':'S';
+  const dirLabel = dir==='L'?'LONG':'SHORT';
+  const crownText = dir==='L'
+    ? (item.justCross?'刚刚金叉':'即将金叉')
+    : (item.justCross?'刚刚死叉':'即将死叉');
 
-  $(cardId).style.display='block';
+  const rr = item.risk>0 ? (Math.abs(item.tp-item.entry)/item.risk).toFixed(1) : '--';
 
-  if(!item){
-    $(coinId).innerText="无有效数据";
-    $(entryId).innerText="--";$(slId).innerText="--";$(tpId).innerText="--";$(rrId).innerText="--";
-    $(reasonsId).innerHTML=`无符合条件的候选币种。`;
-    return;
-  }
-
-  $(coinId).innerText=item.base;
-  $(entryId).innerText=px(item.entry);
-  $(slId).innerText=px(item.sl);
-  $(tpId).innerText=px(item.tp);
-  const rr=item.risk>0?(Math.abs(item.tp-item.entry)/item.risk).toFixed(1):'--';
-  $(rrId).innerText=`1 : ${rr}`;
-
-  const dirName=dir==='L'?'多头':'空头';
-  const rank=`#${idx+1}`;
-  const scoreTag=item.score>=20?'完全满足':item.score>=14?'高度接近':item.score>=8?'部分接近':'勉强接近';
-  $(crownId).innerText=`${dir==='L'?'🟢':'🔴'} ${item.base} · ${dirName}${rank} · ${scoreTag} (${item.score}/25)`;
-
-  let html=`<b>综合匹配分：</b><span class="${item.score>=18?'ok':'warn'}">${item.score}/25</span>（${scoreTag}）<br>`;
-
-  if(dir==='L'){
-    html+=`<b>日线发散：</b>${item.dailyOk?'<span class="ok">EMA5>10>20 向上完美发散 ✓</span>':'<span class="bad">未完全发散 ✗</span>'}（差值 ${(item.dailyGap*100).toFixed(2)}%）<br>`;
-    html+=`<b>4H回踩不破：</b>${item.hold4h?'<span class="ok">低点触及EMA20且收盘守住 ✓</span>':'<span class="bad">未回踩到位 ✗</span>'}（贴近度 ${(item.dist4h*100).toFixed(2)}%）<br>`;
-    html+=`<b>15m进场：</b>${item.trigger15?'<span class="ok">回踩/突破EMA20 ✓</span>':'<span class="bad">尚未触发 ✗</span>'}；当前K线：${item.isBearish15?'<span class="ok">收阴 ✓</span>':'<span class="warn">收阳 ⚠️</span>'}<br>`;
-  }else{
-    html+=`<b>日线发散：</b>${item.dailyOk?'<span class="ok">EMA5<10<20 向下完美发散 ✓</span>':'<span class="bad">未完全发散 ✗</span>'}（差值 ${(item.dailyGap*100).toFixed(2)}%）<br>`;
-    html+=`<b>4H反抽不破：</b>${item.hold4h?'<span class="ok">高点触及EMA20且收盘压住 ✓</span>':'<span class="bad">未反抽到位 ✗</span>'}（贴近度 ${(item.dist4h*100).toFixed(2)}%）<br>`;
-    html+=`<b>15m进场：</b>${item.trigger15?'<span class="ok">反抽/跌破EMA20 ✓</span>':'<span class="bad">尚未触发 ✗</span>'}；当前K线：${item.isBullish15?'<span class="ok">收阳 ✓</span>':'<span class="warn">收阴 ⚠️</span>'}<br>`;
-  }
-  html+=`<b>均线数值：</b>日线 EMA5=${px(item.e5d)} / EMA10=${px(item.e10d)} / EMA20=${px(item.e20d)}；4H EMA20=${px(item.e20_4h)}；15m EMA20=${px(item.e20_15)}`;
-  $(reasonsId).innerHTML=html;
+  return `
+  <div class="card ${dirClass}">
+    <div class="rank-badge">#${index+1} · ${crownText} · 接近度 ${(item.gap*100).toFixed(2)}%</div>
+    <div class="coin-head">
+      <div class="coin-name">${item.base}</div>
+      <div class="coin-dir ${dirClass}">${dirLabel}</div>
+    </div>
+    <div class="plan-grid">
+      <div class="plan-item"><div class="lbl">市价进场</div><div class="val entry">${px(item.entry)}</div></div>
+      <div class="plan-item"><div class="lbl">极窄防守</div><div class="val sl">${px(item.sl)}</div></div>
+      <div class="plan-item"><div class="lbl">目标止盈</div><div class="val tp">${px(item.tp)}</div></div>
+    </div>
+    <div style="text-align:center;font-size:13px;font-weight:bold;margin-bottom:8px;">
+      盈亏比：<span class="val rr">1 : ${rr}</span>
+    </div>
+    <div class="reason">
+      <b>日线：</b>EMA5=${px(item.e5d)} / EMA20=${px(item.e20d)}，差值 ${(item.gap*100).toFixed(2)}%<br>
+      <b>4H：</b>回踩/反抽 EMA20=${px(item.e20_4h)} 不破<br>
+      <b>15m：</b>${item.isBearish15?'收阴':'收阳'} 确认进场
+    </div>
+  </div>`;
 }
 
 async function startScan(){
@@ -230,10 +154,15 @@ async function startScan(){
   $('progressWrap').style.display='block';
   $('progressBar').style.width='0%';
   $('errorBox').style.display='none';
-  ['cardLong1','cardLong2','cardShort1','cardShort2'].forEach(id=>$(id).style.display='none');
+  $('longList').innerHTML='';
+  $('shortList').innerHTML='';
+  $('longTitle').style.display='none';
+  $('shortTitle').style.display='none';
+  $('longEmpty').style.display='none';
+  $('shortEmpty').style.display='none';
 
-  let longPool=[];
-  let shortPool=[];
+  let longCandidates=[];
+  let shortCandidates=[];
 
   try{
     const tickerRes=await fetchOKX('/api/v5/market/tickers?instType=SWAP');
@@ -246,7 +175,6 @@ async function startScan(){
       return volB-volA;
     });
 
-    // 改为前100
     const top100=usdtList.slice(0,100).map(t=>t.instId.split('-')[0]);
     let done=0;
     let fail=0;
@@ -264,10 +192,9 @@ async function startScan(){
       return Promise.all(ret);
     };
 
-    $('statusText').innerText="前100池 三周期共振评分扫描中...";
+    $('statusText').innerText="前100池 日线刚交叉 + 4H回踩扫描中...";
 
-    // 并发降到8，减少移动网络压力
-    await asyncPool(8,top100,async(base)=>{
+    await asyncPool(10,top100,async(base)=>{
       const instId=`${base}-USDT-SWAP`;
 
       const [kr1d,kr4h,kr15]=await Promise.all([
@@ -282,7 +209,7 @@ async function startScan(){
       if(kr1d.err||kr4h.err||kr15.err||!kr1d.data||!kr4h.data||!kr15.data){
         fail++; return;
       }
-      if(kr1d.data.length<30||kr4h.data.length<40||kr15.data.length<40){
+      if(kr1d.data.length<25||kr4h.data.length<40||kr15.data.length<40){
         fail++; return;
       }
 
@@ -292,98 +219,70 @@ async function startScan(){
 
       const n1d=k1d.c.length, n4h=k4h.c.length, n15=k15.c.length;
 
-      // ===== 日线 EMA5/10/20 =====
+      // ===== 日线 EMA5 / EMA20 =====
       const ema5_1d=calcEMA(k1d.c,5);
-      const ema10_1d=calcEMA(k1d.c,10);
       const ema20_1d=calcEMA(k1d.c,20);
-      const e5d=ema5_1d[n1d-1], e10d=ema10_1d[n1d-1], e20d=ema20_1d[n1d-1];
-      const prevE5d=ema5_1d[n1d-2], prevE10d=ema10_1d[n1d-2];
-      if(isNaN(e5d)||isNaN(e10d)||isNaN(e20d)||isNaN(prevE5d)||isNaN(prevE10d)) return;
+      const e5d=ema5_1d[n1d-1], e20d=ema20_1d[n1d-1];
+      const pe5d=ema5_1d[n1d-2], pe20d=ema20_1d[n1d-2];
+      if(isNaN(e5d)||isNaN(e20d)||isNaN(pe5d)||isNaN(pe20d)) return;
 
-      const dailyBull=(e5d>e10d)&&(e10d>e20d)&&(e5d>prevE5d)&&(e10d>prevE10d);
-      const dailyBear=(e5d<e10d)&&(e10d<e20d)&&(e5d<prevE5d)&&(e10d<prevE10d);
-      const dailyGap=Math.abs(e5d-e20d)/e20d;
+      // 刚刚金叉 / 即将金叉（EMA5 在 EMA20 附近，差距越小越靠前）
+      const justGolden = pe5d<=pe20d && e5d>e20d;
+      const justDead = pe5d>=pe20d && e5d<e20d;
+      const nearGolden = e5d<=e20d && (e20d-e5d)/e20d < 0.015; // 1.5%以内视为即将金叉
+      const nearDead = e5d>=e20d && (e5d-e20d)/e20d < 0.015;   // 1.5%以内视为即将死叉
 
-      // ===== 4H EMA20 =====
+      const gap = Math.abs(e5d-e20d)/e20d; // 越小越接近交叉
+
+      const longSignal = justGolden || nearGolden;
+      const shortSignal = justDead || nearDead;
+      if(!longSignal && !shortSignal) return;
+
+      // ===== 4H 回踩 / 反抽 EMA20 不破 =====
       const ema20_4h=calcEMA(k4h.c,20);
-      const curE20_4h=ema20_4h[n4h-1];
-      if(isNaN(curE20_4h)) return;
+      const e20_4h=ema20_4h[n4h-1];
+      if(isNaN(e20_4h)) return;
       const c4=k4h.c[n4h-1], l4=k4h.l[n4h-1], h4=k4h.h[n4h-1];
 
-      const holdLong4h=(l4<=curE20_4h*1.006)&&(c4>=curE20_4h*0.998);
-      const holdShort4h=(h4>=curE20_4h*0.994)&&(c4<=curE20_4h*1.002);
-      const dist4h=Math.abs(c4-curE20_4h)/curE20_4h;
+      const holdLong4h=(l4<=e20_4h*1.008)&&(c4>=e20_4h*0.995);
+      const holdShort4h=(h4>=e20_4h*0.992)&&(c4<=e20_4h*1.005);
 
-      // ===== 15m EMA20 =====
-      const ema20_15=calcEMA(k15.c,20);
-      const curE20_15=ema20_15[n15-1];
-      if(isNaN(curE20_15)) return;
+      // ===== 15m 进场确认 =====
       const c15=k15.c[n15-1], o15=k15.o[n15-1], l15=k15.l[n15-1], h15=k15.h[n15-1];
       const isBearish15=c15<o15;
       const isBullish15=c15>o15;
 
-      const triggerLong15=(l15<=curE20_15*1.005&&c15>=curE20_15*0.998)||(c15>curE20_15&&k15.c[n15-2]<=ema20_15[n15-2]);
-      const triggerShort15=(h15>=curE20_15*0.995&&c15<=curE20_15*1.002)||(c15<curE20_15&&k15.c[n15-2]>=ema20_15[n15-2]);
-
       validCount++;
 
-      // ===== 多头评分 =====
-      let longScore=0;
-      if(dailyBull) longScore+=10;
-      else if(e5d>e10d&&e10d>e20d) longScore+=6;
-      else if(e5d>e10d||e10d>e20d) longScore+=3;
+      // ===== 多头 =====
+      if(longSignal && holdLong4h){
+        const entry=c15;
+        const sl=Math.min(l15,l4)*0.997;
+        const risk=entry-sl;
+        let tp=Math.max(...k15.h.slice(-50,-1));
+        if(tp-entry<risk*3) tp=entry+risk*3;
 
-      if(holdLong4h) longScore+=7;
-      else if(c4>=curE20_4h) longScore+=4;
+        longCandidates.push({
+          base, entry, sl, tp, risk, gap, justCross:justGolden,
+          e5d, e20d, e20_4h, isBearish15,
+          desc:`日线EMA5/20${justGolden?'刚刚金叉':'即将金叉'}（差值${(gap*100).toFixed(2)}%）；4H回踩EMA20(${px(e20_4h)})不破；15m ${isBearish15?'收阴':'收阳'} 进场。`
+        });
+      }
 
-      if(triggerLong15) longScore+=5;
-      if(isBearish15) longScore+=3;
+      // ===== 空头 =====
+      if(shortSignal && holdShort4h){
+        const entry=c15;
+        const sl=Math.max(h15,h4)*1.003;
+        const risk=sl-entry;
+        let tp=Math.min(...k15.l.slice(-50,-1));
+        if(entry-tp<risk*3) tp=entry-risk*3;
 
-      if(dist4h<0.005) longScore+=2;
-      else if(dist4h<0.015) longScore+=1;
-
-      // ===== 空头评分 =====
-      let shortScore=0;
-      if(dailyBear) shortScore+=10;
-      else if(e5d<e10d&&e10d<e20d) shortScore+=6;
-      else if(e5d<e10d||e10d<e20d) shortScore+=3;
-
-      if(holdShort4h) shortScore+=7;
-      else if(c4<=curE20_4h) shortScore+=4;
-
-      if(triggerShort15) shortScore+=5;
-      if(isBullish15) shortScore+=3;
-
-      if(dist4h<0.005) shortScore+=2;
-      else if(dist4h<0.015) shortScore+=1;
-
-      // 多头止损止盈
-      const entryL=c15;
-      const slL=Math.min(l15,l4)*0.997;
-      const riskL=entryL-slL;
-      let tpL=Math.max(...k15.h.slice(-50,-1));
-      if(tpL-entryL<riskL*3) tpL=entryL+riskL*3;
-
-      // 空头止损止盈
-      const entryS=c15;
-      const slS=Math.max(h15,h4)*1.003;
-      const riskS=slS-entryS;
-      let tpS=Math.min(...k15.l.slice(-50,-1));
-      if(entryS-tpS<riskS*3) tpS=entryS-riskS*3;
-
-      longPool.push({
-        base,entry:entryL,sl:slL,tp:tpL,risk:riskL,
-        score:longScore,dailyOk:dailyBull,dailyGap,
-        hold4h:holdLong4h,dist4h,trigger15:triggerLong15,isBearish15,
-        e5d,e10d,e20d,e20_4h:curE20_4h,e20_15:curE20_15
-      });
-
-      shortPool.push({
-        base,entry:entryS,sl:slS,tp:tpS,risk:riskS,
-        score:shortScore,dailyOk:dailyBear,dailyGap,
-        hold4h:holdShort4h,dist4h,trigger15:triggerShort15,isBullish15,
-        e5d,e10d,e20d,e20_4h:curE20_4h,e20_15:curE20_15
-      });
+        shortCandidates.push({
+          base, entry, sl, tp, risk, gap, justCross:justDead,
+          e5d, e20d, e20_4h, isBullish15,
+          desc:`日线EMA5/20${justDead?'刚刚死叉':'即将死叉'}（差值${(gap*100).toFixed(2)}%）；4H反抽EMA20(${px(e20_4h)})不破；15m ${isBullish15?'收阳':'收阴'} 进场。`
+        });
+      }
     });
 
     $('progressWrap').style.display='none';
@@ -394,18 +293,27 @@ async function startScan(){
       return;
     }
 
-    longPool.sort((a,b)=>b.score-a.score||a.dist4h-b.dist4h);
-    shortPool.sort((a,b)=>b.score-a.score||a.dist4h-b.dist4h);
+    // 按接近度 gap 升序：交叉越近越靠前
+    longCandidates.sort((a,b)=>a.gap-b.gap);
+    shortCandidates.sort((a,b)=>a.gap-b.gap);
 
-    const topLong=longPool.slice(0,2);
-    const topShort=shortPool.slice(0,2);
+    $('statusText').innerText=`扫描完成：多头 ${longCandidates.length} 个，空头 ${shortCandidates.length} 个（按接近度排序）`;
 
-    $('statusText').innerText=`扫描完成：有效${validCount}个｜多头顶2已选出｜空头顶2已选出`;
+    // 渲染全部多头
+    if(longCandidates.length>0){
+      $('longTitle').style.display='flex';
+      $('longList').innerHTML=longCandidates.map((it,i)=>renderItem(it,'L',i)).join('');
+    }else{
+      $('longEmpty').style.display='block';
+    }
 
-    renderCard('long',0,topLong[0],'L');
-    renderCard('long',1,topLong[1],'L');
-    renderCard('short',0,topShort[0],'S');
-    renderCard('short',1,topShort[1],'S');
+    // 渲染全部空头
+    if(shortCandidates.length>0){
+      $('shortTitle').style.display='flex';
+      $('shortList').innerHTML=shortCandidates.map((it,i)=>renderItem(it,'S',i)).join('');
+    }else{
+      $('shortEmpty').style.display='block';
+    }
 
   }catch(e){
     $('progressWrap').style.display='none';
