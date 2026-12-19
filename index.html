@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>日线EMA5/20刚交叉 + 4H回踩不破 (前200池·多空各前5)</title>
+<title>两阶段：日线交叉前10 → 4H回调深度排名</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -40,30 +40,51 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .section-title.L{color:#3fb950}
 .section-title.S{color:#f85149}
 .empty-tip{text-align:center;color:#8b949e;padding:20px;font-size:13px;display:none}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.tab-btn{padding:12px;border-radius:10px;border:1px solid #30363d;background:#161b22;color:#c9d1d9;font-weight:700;font-size:14px;cursor:pointer}
+.tab-btn.active{background:#ff9f0a;color:#000;border-color:#ff9f0a}
 </style>
 </head>
 <body>
 
-<h2>⚡ 日线EMA5/20刚交叉 + 4H回踩不破 (前200池·多空各前5)</h2>
+<h2>⚡ 日线交叉前10 → 4H回调深度排名</h2>
 
-<div class="status-bar">
-    <div>当前动作：<span id="statusText">等待启动</span></div>
+<div class="tabs">
+  <button class="tab-btn active" id="tab1" onclick="switchTab(1)">① 日线交叉前10</button>
+  <button class="tab-btn" id="tab2" onclick="switchTab(2)">② 4H回调深度排名</button>
 </div>
 
-<div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
+<!-- ===== 窗口一：日线交叉排名 ===== -->
+<div id="panel1">
+  <div class="status-bar">
+    <div>当前动作：<span id="statusText1">等待启动</span></div>
+  </div>
+  <div class="progress-wrap" id="progressWrap1"><div class="progress-bar" id="progressBar1"></div></div>
+  <button class="btn" id="btnScan" onclick="startScanStage1()">🔍 扫描前200币种 (日线EMA5/20交叉前10)</button>
+  <div class="error-box" id="errorBox1">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
+  <div class="section-title L" id="longTitle1" style="display:none;">🟢 多头前10（交叉时间越短越靠前）</div>
+  <div id="longList1"></div>
+  <div class="empty-tip" id="longEmpty1">暂无符合条件的做多标的。</div>
+  <div class="section-title S" id="shortTitle1" style="display:none;">🔴 空头前10（交叉时间越短越靠前）</div>
+  <div id="shortList1"></div>
+  <div class="empty-tip" id="shortEmpty1">暂无符合条件的做空标的。</div>
+</div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (多空各前5)</button>
-<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px;background:#21262d;color:#fff;border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
-
-<div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
-
-<div class="section-title L" id="longTitle" style="display:none;">🟢 多头前5（按日线交叉时间由短到长）</div>
-<div id="longList"></div>
-<div class="empty-tip" id="longEmpty">暂无符合条件的做多标的（日线EMA5/20刚金叉或即将金叉 + 4H回踩EMA20不破）。</div>
-
-<div class="section-title S" id="shortTitle" style="display:none;">🔴 空头前5（按日线交叉时间由短到长）</div>
-<div id="shortList"></div>
-<div class="empty-tip" id="shortEmpty">暂无符合条件的做空标的（日线EMA5/20刚死叉或即将死叉 + 4H反抽EMA20不破）。</div>
+<!-- ===== 窗口二：4H回调深度 ===== -->
+<div id="panel2" style="display:none;">
+  <div class="status-bar">
+    <div>当前动作：<span id="statusText2">等待窗口一保存标的</span></div>
+  </div>
+  <div class="progress-wrap" id="progressWrap2"><div class="progress-bar" id="progressBar2"></div></div>
+  <button class="btn" id="btnScan2" onclick="startScanStage2()">📉 对已存10标的按4H回调深度排名</button>
+  <div class="error-box" id="errorBox2">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
+  <div class="section-title L" id="longTitle2" style="display:none;">🟢 多头回调深度排名（回调越深越靠前）</div>
+  <div id="longList2"></div>
+  <div class="empty-tip" id="longEmpty2">暂无保存的多头标的，请先在窗口一扫描。</div>
+  <div class="section-title S" id="shortTitle2" style="display:none;">🔴 空头回调深度排名（反抽越深越靠前）</div>
+  <div id="shortList2"></div>
+  <div class="empty-tip" id="shortEmpty2">暂无保存的空头标的，请先在窗口一扫描。</div>
+</div>
 
 <script>
 const $=i=>document.getElementById(i);
@@ -72,6 +93,7 @@ const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed
 let isRunning=false;
 let timer15m=null;
 
+// ===== EMA =====
 function calcEMA(closes, period){
   if(closes.length<period) return [];
   const k=2/(period+1);
@@ -83,6 +105,7 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
+// ===== 抓取（备用域名） =====
 async function fetchOKX(path){
   const hosts=['https://www.okx.com','https://aws.okx.com'];
   for(const host of hosts){
@@ -103,29 +126,58 @@ async function fetchOKX(path){
   return {err:'网络超时'};
 }
 
+// ===== 解析K线 =====
 function parseK(d){
-  const o=[],h=[],l=[],c=[];
+  const o=[],h=[],l=[],c=[],ts=[];
   const closed=d.filter(x=>x[8]==='1').reverse();
   for(const x of closed){
+    ts.push(parseInt(x[0]));
     o.push(parseFloat(x[1]));h.push(parseFloat(x[2]));
     l.push(parseFloat(x[3]));c.push(parseFloat(x[4]));
   }
-  return{o,h,l,c};
+  return{o,h,l,c,ts};
 }
 
-function renderItem(item, dir, index){
+// ===== 切换Tab =====
+function switchTab(n){
+  $('tab1').classList.toggle('active',n===1);
+  $('tab2').classList.toggle('active',n===2);
+  $('panel1').style.display=n===1?'block':'none';
+  $('panel2').style.display=n===2?'block':'none';
+}
+
+// ===== 渲染卡片 =====
+function renderCard(item, dir, index, stage){
   const dirClass=dir==='L'?'L':'S';
   const dirLabel=dir==='L'?'LONG':'SHORT';
-  const stateText=dir==='L'
-    ? (item.justCross?'刚刚金叉':'即将金叉')
-    : (item.justCross?'刚刚死叉':'即将死叉');
 
-  const timeText=item.barsAgo===0?'当根K线交叉':(item.barsAgo===999?'接近交叉':`${item.barsAgo}根日线前`);
+  let badge='';
+  if(stage===1){
+    const stateText=dir==='L'
+      ? (item.justCross?'刚刚金叉':'即将金叉')
+      : (item.justCross?'刚刚死叉':'即将死叉');
+    const timeText=item.barsAgo===0?'当根交叉':(item.barsAgo===999?'接近交叉':`${item.barsAgo}根前`);
+    badge=`#${index+1} · ${stateText} · ${timeText} · 差值 ${(item.gap*100).toFixed(2)}%`;
+  }else{
+    badge=`#${index+1} · 回调深度 ${(item.pullback*100).toFixed(2)}% · 距EMA20 ${(item.dist*100).toFixed(2)}%`;
+  }
+
+  let reason='';
+  if(stage===1){
+    reason=`<b>日线：</b>EMA5=${px(item.e5d)} / EMA20=${px(item.e20d)}（差值${(item.gap*100).toFixed(2)}%）<br>
+            <b>4H：</b>回踩/反抽 EMA20=${px(item.e20_4h)} 不破<br>
+            <b>15m：</b>${dir==='L'?(item.isBearish15?'收阴':'收阳'):(item.isBullish15?'收阳':'收阴')} 确认进场`;
+  }else{
+    reason=`<b>4H回调深度：</b>${(item.pullback*100).toFixed(2)}%<br>
+            <b>当前4H收盘：</b>${px(item.c4)}｜<b>4H EMA20：</b>${px(item.e20_4h)}｜<b>距EMA20：</b>${(item.dist*100).toFixed(2)}%<br>
+            <b>进场参考：</b>${px(item.entry)}｜<b>防守：</b>${px(item.sl)}｜<b>止盈：</b>${px(item.tp)}`;
+  }
+
   const rr=item.risk>0?(Math.abs(item.tp-item.entry)/item.risk).toFixed(1):'--';
 
   return `
   <div class="card ${dirClass}">
-    <div class="rank-badge">#${index+1} · ${stateText} · ${timeText} · 差值 ${(item.gap*100).toFixed(2)}%</div>
+    <div class="rank-badge">${badge}</div>
     <div class="coin-head">
       <div class="coin-name">${item.base}</div>
       <div class="coin-dir ${dirClass}">${dirLabel}</div>
@@ -138,28 +190,21 @@ function renderItem(item, dir, index){
     <div style="text-align:center;font-size:13px;font-weight:bold;margin-bottom:8px;">
       盈亏比：<span class="val rr">1 : ${rr}</span>
     </div>
-    <div class="reason">
-      <b>日线：</b>EMA5=${px(item.e5d)} / EMA20=${px(item.e20d)}，${item.justCross?'刚刚交叉':'接近交叉'}（${(item.gap*100).toFixed(2)}%）<br>
-      <b>4H：</b>回踩/反抽 EMA20=${px(item.e20_4h)} 不破<br>
-      <b>15m：</b>${dir==='L'?(item.isBearish15?'收阴':'收阳'):(item.isBullish15?'收阳':'收阴')} 确认进场
-    </div>
+    <div class="reason">${reason}</div>
   </div>`;
 }
 
-async function startScan(){
-  $('statusText').innerText="获取前200成交额榜单...";
-  $('progressWrap').style.display='block';
-  $('progressBar').style.width='0%';
-  $('errorBox').style.display='none';
-  $('longList').innerHTML='';
-  $('shortList').innerHTML='';
-  $('longTitle').style.display='none';
-  $('shortTitle').style.display='none';
-  $('longEmpty').style.display='none';
-  $('shortEmpty').style.display='none';
+// ================= 窗口一：扫描前200，日线交叉前10 =================
+async function startScanStage1(){
+  $('statusText1').innerText="获取前200成交额榜单...";
+  $('progressWrap1').style.display='block';
+  $('progressBar1').style.width='0%';
+  $('errorBox1').style.display='none';
+  $('longList1').innerHTML=''; $('shortList1').innerHTML='';
+  $('longTitle1').style.display='none'; $('shortTitle1').style.display='none';
+  $('longEmpty1').style.display='none'; $('shortEmpty1').style.display='none';
 
-  let longCandidates=[];
-  let shortCandidates=[];
+  let longCandidates=[], shortCandidates=[];
 
   try{
     const tickerRes=await fetchOKX('/api/v5/market/tickers?instType=SWAP');
@@ -173,9 +218,7 @@ async function startScan(){
     });
 
     const top200=usdtList.slice(0,200).map(t=>t.instId.split('-')[0]);
-    let done=0;
-    let fail=0;
-    let validCount=0;
+    let done=0, fail=0, validCount=0;
 
     const asyncPool=async(limit,array,iterFn)=>{
       const ret=[],executing=new Set();
@@ -189,11 +232,10 @@ async function startScan(){
       return Promise.all(ret);
     };
 
-    $('statusText').innerText="前200池 日线交叉时间排序扫描中...";
+    $('statusText1').innerText="前200池 日线EMA5/20交叉时间扫描中...";
 
     await asyncPool(10,top200,async(base)=>{
       const instId=`${base}-USDT-SWAP`;
-
       const [kr1d,kr4h,kr15]=await Promise.all([
         fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1D&limit=60`),
         fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=80`),
@@ -201,156 +243,264 @@ async function startScan(){
       ]);
 
       done++;
-      $('progressBar').style.width=`${Math.round((done/200)*100)}%`;
+      $('progressBar1').style.width=`${Math.round((done/200)*100)}%`;
 
-      if(kr1d.err||kr4h.err||kr15.err||!kr1d.data||!kr4h.data||!kr15.data){
-        fail++; return;
-      }
-      if(kr1d.data.length<25||kr4h.data.length<40||kr15.data.length<40){
-        fail++; return;
-      }
+      if(kr1d.err||kr4h.err||kr15.err||!kr1d.data||!kr4h.data||!kr15.data){fail++;return;}
+      if(kr1d.data.length<25||kr4h.data.length<40||kr15.data.length<40){fail++;return;}
 
       const k1d=parseK(kr1d.data);
       const k4h=parseK(kr4h.data);
       const k15=parseK(kr15.data);
-
       const n1d=k1d.c.length, n4h=k4h.c.length, n15=k15.c.length;
 
-      // ===== 日线 EMA5 / EMA20 =====
+      // 日线 EMA5/20
       const ema5_1d=calcEMA(k1d.c,5);
       const ema20_1d=calcEMA(k1d.c,20);
       const e5d=ema5_1d[n1d-1], e20d=ema20_1d[n1d-1];
       const pe5d=ema5_1d[n1d-2], pe20d=ema20_1d[n1d-2];
       if(isNaN(e5d)||isNaN(e20d)||isNaN(pe5d)||isNaN(pe20d)) return;
 
-      // 刚交叉判断
       const justGolden = pe5d<=pe20d && e5d>e20d;
       const justDead = pe5d>=pe20d && e5d<e20d;
 
-      // 找最近一次交叉发生在几根K线前
-      let barsAgo = 999;
+      let barsAgo=999;
       for(let i=n1d-1;i>=Math.max(1,n1d-15);i--){
         const a=ema5_1d[i-1], b=ema20_1d[i-1], c=ema5_1d[i], d=ema20_1d[i];
         if(isNaN(a)||isNaN(b)||isNaN(c)||isNaN(d)) continue;
-        const gold = a<=b && c>d;
-        const dead = a>=b && c<d;
-        if((justGolden && gold) || (justDead && dead)){
-          barsAgo = n1d-1-i;
-          break;
+        if((justGolden && a<=b && c>d) || (justDead && a>=b && c<d)){
+          barsAgo=n1d-1-i; break;
         }
       }
 
       const gap=Math.abs(e5d-e20d)/e20d;
       const nearGolden=e5d<=e20d && gap<0.015;
       const nearDead=e5d>=e20d && gap<0.015;
-
       const longSignal=justGolden||nearGolden;
       const shortSignal=justDead||nearDead;
       if(!longSignal && !shortSignal) return;
 
-      // ===== 4H回踩/反抽 EMA20 不破 =====
+      // 4H EMA20 回踩不破
       const ema20_4h=calcEMA(k4h.c,20);
       const e20_4h=ema20_4h[n4h-1];
       if(isNaN(e20_4h)) return;
       const c4=k4h.c[n4h-1], l4=k4h.l[n4h-1], h4=k4h.h[n4h-1];
-
       const holdLong4h=(l4<=e20_4h*1.008)&&(c4>=e20_4h*0.995);
       const holdShort4h=(h4>=e20_4h*0.992)&&(c4<=e20_4h*1.005);
 
-      // ===== 15m进场确认 =====
+      // 15m
       const c15=k15.c[n15-1], o15=k15.o[n15-1], l15=k15.l[n15-1], h15=k15.h[n15-1];
-      const isBearish15=c15<o15;
-      const isBullish15=c15>o15;
+      const isBearish15=c15<o15, isBullish15=c15>o15;
 
       validCount++;
 
       if(longSignal && holdLong4h){
-        const entry=c15;
-        const sl=Math.min(l15,l4)*0.997;
-        const risk=entry-sl;
+        const entry=c15, sl=Math.min(l15,l4)*0.997, risk=entry-sl;
         let tp=Math.max(...k15.h.slice(-50,-1));
         if(tp-entry<risk*3) tp=entry+risk*3;
-
-        longCandidates.push({
-          base,entry,sl,tp,risk,gap,barsAgo,justCross:justGolden,
-          e5d,e20d,e20_4h,isBearish15,
-          desc:`日线EMA5/20${justGolden?'刚刚金叉':'即将金叉'}（${barsAgo===999?'接近':barsAgo+'根前'}）；4H回踩EMA20不破；15m ${isBearish15?'收阴':'收阳'} 进场。`
-        });
+        longCandidates.push({base,entry,sl,tp,risk,gap,barsAgo,justCross:justGolden,e5d,e20d,e20_4h,isBearish15});
       }
-
       if(shortSignal && holdShort4h){
-        const entry=c15;
-        const sl=Math.max(h15,h4)*1.003;
-        const risk=sl-entry;
+        const entry=c15, sl=Math.max(h15,h4)*1.003, risk=sl-entry;
         let tp=Math.min(...k15.l.slice(-50,-1));
         if(entry-tp<risk*3) tp=entry-risk*3;
-
-        shortCandidates.push({
-          base,entry,sl,tp,risk,gap,barsAgo,justCross:justDead,
-          e5d,e20d,e20_4h,isBullish15,
-          desc:`日线EMA5/20${justDead?'刚刚死叉':'即将死叉'}（${barsAgo===999?'接近':barsAgo+'根前'}）；4H反抽EMA20不破；15m ${isBullish15?'收阳':'收阴'} 进场。`
-        });
+        shortCandidates.push({base,entry,sl,tp,risk,gap,barsAgo,justCross:justDead,e5d,e20d,e20_4h,isBullish15});
       }
     });
 
-    $('progressWrap').style.display='none';
+    $('progressWrap1').style.display='none';
 
     if(validCount===0){
-      $('errorBox').style.display='block';
-      $('statusText').innerText=`扫描异常：有效币种0个（失败${fail}个）`;
+      $('errorBox1').style.display='block';
+      $('statusText1').innerText=`扫描异常：有效币种0个（失败${fail}个）`;
       return;
     }
 
     longCandidates.sort((a,b)=> a.barsAgo-b.barsAgo || a.gap-b.gap);
     shortCandidates.sort((a,b)=> a.barsAgo-b.barsAgo || a.gap-b.gap);
 
-    // 多空各取前5
-    const topLong=longCandidates.slice(0,5);
-    const topShort=shortCandidates.slice(0,5);
+    const topLong=longCandidates.slice(0,10);
+    const topShort=shortCandidates.slice(0,10);
 
-    $('statusText').innerText=`扫描完成：多头 ${longCandidates.length} 个（取前5），空头 ${shortCandidates.length} 个（取前5）`;
+    // 保存到 localStorage 给窗口二使用
+    localStorage.setItem('stage1_long',JSON.stringify(topLong));
+    localStorage.setItem('stage1_short',JSON.stringify(topShort));
+
+    $('statusText1').innerText=`窗口一完成：多头存${topLong.length}个，空头存${topShort.length}个（已保存，可切窗口二）`;
 
     if(topLong.length>0){
-      $('longTitle').style.display='flex';
-      $('longList').innerHTML=topLong.map((it,i)=>renderItem(it,'L',i)).join('');
+      $('longTitle1').style.display='flex';
+      $('longList1').innerHTML=topLong.map((it,i)=>renderCard(it,'L',i,1)).join('');
     }else{
-      $('longEmpty').style.display='block';
+      $('longEmpty1').style.display='block';
     }
-
     if(topShort.length>0){
-      $('shortTitle').style.display='flex';
-      $('shortList').innerHTML=topShort.map((it,i)=>renderItem(it,'S',i)).join('');
+      $('shortTitle1').style.display='flex';
+      $('shortList1').innerHTML=topShort.map((it,i)=>renderCard(it,'S',i,1)).join('');
     }else{
-      $('shortEmpty').style.display='block';
+      $('shortEmpty1').style.display='block';
     }
 
   }catch(e){
-    $('progressWrap').style.display='none';
-    $('errorBox').style.display='block';
-    $('statusText').innerText="扫描异常，请重试";
+    $('progressWrap1').style.display='none';
+    $('errorBox1').style.display='block';
+    $('statusText1').innerText="扫描异常，请重试";
+  }
+}
+
+// ================= 窗口二：对已存10标的按4H回调深度排名 =================
+async function startScanStage2(){
+  $('statusText2').innerText="读取窗口一保存的标的...";
+  $('progressWrap2').style.display='block';
+  $('progressBar2').style.width='0%';
+  $('errorBox2').style.display='none';
+  $('longList2').innerHTML=''; $('shortList2').innerHTML='';
+  $('longTitle2').style.display='none'; $('shortTitle2').style.display='none';
+  $('longEmpty2').style.display='none'; $('shortEmpty2').style.display='none';
+
+  let savedLong=[], savedShort=[];
+  try{
+    savedLong=JSON.parse(localStorage.getItem('stage1_long')||'[]');
+    savedShort=JSON.parse(localStorage.getItem('stage1_short')||'[]');
+  }catch(e){}
+
+  if(savedLong.length===0 && savedShort.length===0){
+    $('progressWrap2').style.display='none';
+    $('longEmpty2').style.display='block';
+    $('shortEmpty2').style.display='block';
+    $('statusText2').innerText="没有保存的标的，请先在窗口一扫描";
+    return;
+  }
+
+  const allTargets=[
+    ...savedLong.map(x=>({...x,dir:'L'})),
+    ...savedShort.map(x=>({...x,dir:'S'}))
+  ];
+
+  let done=0, fail=0;
+  const longResult=[], shortResult=[];
+
+  const asyncPool=async(limit,array,iterFn)=>{
+    const ret=[],executing=new Set();
+    for(const item of array){
+      const p=Promise.resolve().then(()=>iterFn(item));
+      ret.push(p);executing.add(p);
+      const clean=()=>executing.delete(p);
+      p.then(clean).catch(clean);
+      if(executing.size>=limit) await Promise.race(executing);
+    }
+    return Promise.all(ret);
+  };
+
+  $('statusText2').innerText=`窗口二：计算 ${allTargets.length} 个标的的4H回调深度...`;
+
+  await asyncPool(8,allTargets,async(item)=>{
+    const instId=`${item.base}-USDT-SWAP`;
+    const kr4h=await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=80`);
+    const kr15=await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=80`);
+
+    done++;
+    $('progressBar2').style.width=`${Math.round((done/allTargets.length)*100)}%`;
+
+    if(kr4h.err||kr15.err||!kr4h.data||!kr15.data){fail++;return;}
+    if(kr4h.data.length<40||kr15.data.length<40){fail++;return;}
+
+    const k4h=parseK(kr4h.data);
+    const k15=parseK(kr15.data);
+    const n4h=k4h.c.length, n15=k15.c.length;
+
+    const ema20_4h=calcEMA(k4h.c,20);
+    const e20_4h=ema20_4h[n4h-1];
+    if(isNaN(e20_4h)) return;
+
+    const c4=k4h.c[n4h-1], h4=k4h.h[n4h-1], l4=k4h.l[n4h-1];
+
+    // 4H回调深度定义：
+    // 做多：从近期高点回落到当前价/EMA20的距离，越深=回调越大（但未破EMA20）
+    // 做空：从近期低点反弹到当前价/EMA20的距离，越深=反抽越大（但未破EMA20）
+    const lookback=20;
+    const recentHigh=Math.max(...k4h.h.slice(-lookback,-1));
+    const recentLow=Math.min(...k4h.l.slice(-lookback,-1));
+
+    let pullback=0;
+    if(item.dir==='L'){
+      pullback = (recentHigh - c4) / recentHigh; // 相对高点回落幅度
+    }else{
+      pullback = (c4 - recentLow) / recentLow;  // 相对低点反抽幅度
+    }
+    const dist=Math.abs(c4-e20_4h)/e20_4h;
+
+    // 15m 进场位
+    const c15=k15.c[n15-1], l15=k15.l[n15-1], h15=k15.h[n15-1];
+    const entry=c15;
+    let sl,tp,risk;
+    if(item.dir==='L'){
+      sl=Math.min(l15,l4)*0.997;
+      risk=entry-sl;
+      tp=Math.max(...k15.h.slice(-50,-1));
+      if(tp-entry<risk*3) tp=entry+risk*3;
+    }else{
+      sl=Math.max(h15,h4)*1.003;
+      risk=sl-entry;
+      tp=Math.min(...k15.l.slice(-50,-1));
+      if(entry-tp<risk*3) tp=entry-risk*3;
+    }
+
+    const result={
+      base:item.base, dir:item.dir,
+      entry, sl, tp, risk,
+      c4, e20_4h, pullback, dist,
+      gap:item.gap, barsAgo:item.barsAgo
+    };
+
+    if(item.dir==='L') longResult.push(result);
+    else shortResult.push(result);
+  });
+
+  $('progressWrap2').style.display='none';
+
+  // 按回调深度降序：回调越深越靠前
+  longResult.sort((a,b)=> b.pullback - a.pullback);
+  shortResult.sort((a,b)=> b.pullback - a.pullback);
+
+  $('statusText2').innerText=`窗口二完成：多头 ${longResult.length} 个，空头 ${shortResult.length} 个（按4H回调深度排序）`;
+
+  if(longResult.length>0){
+    $('longTitle2').style.display='flex';
+    $('longList2').innerHTML=longResult.map((it,i)=>renderCard(it,'L',i,2)).join('');
+  }else{
+    $('longEmpty2').style.display='block';
+  }
+  if(shortResult.length>0){
+    $('shortTitle2').style.display='flex';
+    $('shortList2').innerHTML=shortResult.map((it,i)=>renderCard(it,'S',i,2)).join('');
+  }else{
+    $('shortEmpty2').style.display='block';
   }
 }
 
 function toggleAuto(){
   const btn=$('btnAuto');
+  if(!btn) return;
   if(isRunning){
     isRunning=false;
     clearInterval(timer15m);
     btn.innerText='⏱️ 开启 15m 自动巡航';
     btn.classList.remove('stop');
-    $('statusText').innerText="自动巡航已停止";
     return;
   }
-
   isRunning=true;
   btn.innerText='🛑 停止自动巡航';
   btn.classList.add('stop');
-
-  startScan();
-  timer15m=setInterval(()=>{startScan();},15*60000);
+  startScanStage1();
+  timer15m=setInterval(()=>{startScanStage1();},15*60000);
 }
 
-$('btnScan').onclick=startScan;
+// 启动时自动读取上次保存
+window.onload=()=>{
+  const l=localStorage.getItem('stage1_long');
+  const s=localStorage.getItem('stage1_short');
+  if(l||s) $('statusText2').innerText="检测到上次保存的标的，可点击窗口二扫描";
+};
 </script>
 </body>
 </html>
