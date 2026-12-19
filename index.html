@@ -55,7 +55,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (均线+MACD共振)</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (EMA5/20均线共振)</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
@@ -112,47 +112,8 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 计算 MACD 状态，并判断是否“即将”金叉/死叉
-// 即将金叉：diff < dea 但 gap 正在收窄，且前一根 gap 更宽（即 diff 上穿 dea 的前兆）
-// 即将死叉：diff > dea 但 gap 正在收窄，且前一根 gap 更宽（即 diff 下穿 dea 的前兆）
-function calcMACDState(closes) {
-  if (closes.length < 35) return null;
-  const ema12 = calcEMA(closes, 12);
-  const ema26 = calcEMA(closes, 26);
-  const diff = ema12.map((v, i) => v - ema26[i]);
-  
-  let firstValid = 0;
-  while (firstValid < diff.length && (isNaN(diff[firstValid]) || diff[firstValid] === undefined)) firstValid++;
-  if (firstValid + 9 >= diff.length) return null;
-  const diffClean = diff.slice(firstValid);
-  const deaClean = calcEMA(diffClean, 9);
-  const n = closes.length;
-  if (n < firstValid + 10) return null;
-  
-  const diffLast = diff[n-1];
-  const diffPrev = diff[n-2];
-  const deaLast = deaClean[deaClean.length-1];
-  const deaPrev = deaClean[deaClean.length-2];
-  
-  if (diffLast === undefined || diffPrev === undefined || deaLast === undefined || deaPrev === undefined) return null;
-  
-  const isGoldenCross = diffLast > deaLast;
-  const isDeadCross = diffLast < deaLast;
-  const justGolden = (diffPrev <= deaPrev) && (diffLast > deaLast);
-  const justDead = (diffPrev >= deaPrev) && (diffLast < deaLast);
-
-  // 即将金叉：当前仍为死叉(diff<dea)，但 gap 收窄（diff-dea 上升）
-  const gapLast = diffLast - deaLast;
-  const gapPrev = diffPrev - deaPrev;
-  const approachingGolden = isDeadCross && (gapLast > gapPrev) && (gapLast < 0);
-  // 即将死叉：当前仍为金叉(diff>dea)，但 gap 收窄（diff-dea 下降）
-  const approachingDead = isGoldenCross && (gapLast < gapPrev) && (gapLast > 0);
-
-  return { isGoldenCross, isDeadCross, justGolden, justDead, approachingGolden, approachingDead, curDiff: diffLast, curDea: deaLast };
-}
-
-// 判断4H EMA5-20趋势：向上发散做多，向下发散做空
-function check4HTrend(closes) {
+// 均线状态分析：返回EMA5与EMA20的当前关系及发散方向
+function calcMAState(closes) {
   if (closes.length < 25) return null;
   const ema5 = calcEMA(closes, 5);
   const ema20 = calcEMA(closes, 20);
@@ -160,16 +121,31 @@ function check4HTrend(closes) {
   const e5Last = ema5[n-1], e5Prev = ema5[n-2];
   const e20Last = ema20[n-1], e20Prev = ema20[n-2];
   if (e5Last === undefined || e5Prev === undefined || e20Last === undefined || e20Prev === undefined) return null;
-  
+
   const gapLast = e5Last - e20Last;
   const gapPrev = e5Prev - e20Prev;
-  
-  // 多头发散：EMA5 > EMA20 且 gap 扩大（向上发散）
-  const bullishDiverging = (gapLast > 0) && (gapLast > gapPrev);
-  // 空头发散：EMA5 < EMA20 且 gap 扩大（向下发散，gap 负值变大）
-  const bearishDiverging = (gapLast < 0) && (gapLast < gapPrev);
-  
-  return { bullishDiverging, bearishDiverging, e5Last, e20Last, gapLast, gapPrev };
+
+  // 金叉状态（EMA5在EMA20上方）
+  const isGolden = gapLast > 0;
+  // 死叉状态（EMA5在EMA20下方）
+  const isDead = gapLast < 0;
+  // 发散方向：gap扩大表示发散（趋势加速），gap收窄表示收敛（趋势减弱/可能反转）
+  const diverging = Math.abs(gapLast) > Math.abs(gapPrev);
+  // 向上发散（多头发散）：EMA5>EMA20 且 gap扩大
+  const bullishDiverging = isGolden && gapLast > gapPrev;
+  // 向下发散（空头发散）：EMA5<EMA20 且 gap负值扩大
+  const bearishDiverging = isDead && gapLast < gapPrev;
+  // 即将死叉：当前为金叉（EMA5>EMA20），但 gap 收窄（EMA5向EMA20靠近）
+  const approachingDead = isGolden && gapLast < gapPrev;
+  // 即将金叉：当前为死叉（EMA5<EMA20），但 gap 收窄（EMA5向EMA20靠近，负值变小）
+  const approachingGolden = isDead && gapLast > gapPrev;
+
+  return {
+    isGolden, isDead, diverging,
+    bullishDiverging, bearishDiverging,
+    approachingDead, approachingGolden,
+    gapLast, gapPrev, e5Last, e20Last
+  };
 }
 
 async function fetchOKX(path){
@@ -237,7 +213,7 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    $('statusText').innerText = "均线趋势 + MACD即将交叉扫描中...";
+    $('statusText').innerText = "EMA5/20 均线共振扫描中...";
 
     await asyncPool(12, top200, async (base) => {
         const instId = `${base}-USDT-SWAP`;
@@ -254,7 +230,7 @@ async function startScan() {
         if (kr4.err || kr1.err || kr15.err || !kr4.data || !kr1.data || !kr15.data) {
             fail++; return;
         }
-        if (kr4.data.length < 35 || kr1.data.length < 35 || kr15.data.length < 35) {
+        if (kr4.data.length < 25 || kr1.data.length < 25 || kr15.data.length < 25) {
             fail++; return;
         }
 
@@ -263,29 +239,29 @@ async function startScan() {
         const k15 = parseK(kr15.data);
         const n15 = k15.c.length;
 
-        const trend4 = check4HTrend(k4.c);
-        const macd15 = calcMACDState(k15.c);
-        if (!trend4 || !macd15) return;
+        const ma4 = calcMAState(k4.c);
+        const ma15 = calcMAState(k15.c);
+        if (!ma4 || !ma15) return;
 
-        // 同时检查1H MACD作为辅助过滤（可选：1H也需同向或至少不反向）
-        const macd1 = calcMACDState(k1.c);
-        if (!macd1) return;
+        // 1H 均线作为辅助过滤（可选：同向或至少不反向）
+        const ma1 = calcMAState(k1.c);
+        if (!ma1) return;
 
         let dir = null;
         let desc = '';
 
         // === 做多 ===
-        // 4H EMA5-20 向上发散（多头趋势），15m MACD 即将死叉（diff>dea 但 gap 收窄）
-        if (trend4.bullishDiverging && macd15.approachingDead) {
+        // 4H EMA5-20 向上发散（多头发散），15m EMA5-20 即将死叉（金叉状态但gap收窄，回调信号）
+        if (ma4.bullishDiverging && ma15.approachingDead) {
             dir = 'LONG';
-            desc = `4H EMA5 在 EMA20 上方且向上发散（gap 扩大），15m MACD 即将死叉（DIFF 仍高于 DEA 但差值收窄），等待回调进场做多。`;
+            desc = `4H EMA5 在 EMA20 上方且向上发散（多头趋势加速），15m EMA5 仍高于 EMA20 但 gap 收窄（即将死叉，回调洗盘），顺势进场做多。`;
         }
 
         // === 做空 ===
-        // 4H EMA5-20 向下发散（空头趋势），15m MACD 即将金叉（diff<dea 但 gap 收窄）
-        if (trend4.bearishDiverging && macd15.approachingGolden) {
+        // 4H EMA5-20 向下发散（空头发散），15m EMA5-20 即将金叉（死叉状态但gap收窄，反弹信号）
+        if (ma4.bearishDiverging && ma15.approachingGolden) {
             dir = 'SHORT';
-            desc = `4H EMA5 在 EMA20 下方且向下发散（gap 负值扩大），15m MACD 即将金叉（DIFF 仍低于 DEA 但差值收窄），等待反弹进场做空。`;
+            desc = `4H EMA5 在 EMA20 下方且向下发散（空头趋势加速），15m EMA5 仍低于 EMA20 但 gap 收窄（即将金叉，反弹诱多），顺势进场做空。`;
         }
 
         if (dir) {
