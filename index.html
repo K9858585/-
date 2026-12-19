@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H EMA5/10/20完美发散 + 15m金叉/死叉进场 (前100池)</title>
+<title>4H EMA5/20方向 + 15m死叉/金叉进场 (前100池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -44,7 +44,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H EMA5/10/20完美发散 + 15m金叉/死叉进场 (前100池)</h2>
+<h2>⚡ 4H EMA5/20方向 + 15m死叉/金叉进场 (前100池)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -52,18 +52,18 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前100币种 (4H发散 + 15m进场)</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前100币种 (4H方向 + 15m进场)</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px;background:#21262d;color:#fff;border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
-<div class="section-title L" id="longTitle" style="display:none;">🟢 多头标的（按4H发散程度从强到弱）</div>
+<div class="section-title L" id="longTitle" style="display:none;">🟢 多头标的（4H EMA5>20 + 15m死叉回调，按发散度排序）</div>
 <div id="longList"></div>
-<div class="empty-tip" id="longEmpty">暂无符合条件的做多标的（4H EMA5>10>20完美向上发散 + 15m死叉回调进场）。</div>
+<div class="empty-tip" id="longEmpty">暂无符合条件的做多标的。</div>
 
-<div class="section-title S" id="shortTitle" style="display:none;">🔴 空头标的（按4H发散程度从强到弱）</div>
+<div class="section-title S" id="shortTitle" style="display:none;">🔴 空头标的（4H EMA5<20 + 15m金叉反弹，按发散度排序）</div>
 <div id="shortList"></div>
-<div class="empty-tip" id="shortEmpty">暂无符合条件的做空标的（4H EMA5<10<20完美向下发散 + 15m金叉反弹进场）。</div>
+<div class="empty-tip" id="shortEmpty">暂无符合条件的做空标的。</div>
 
 <script>
 const $=i=>document.getElementById(i);
@@ -84,7 +84,7 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// === MACD 状态 ===
+// === MACD ===
 function calcMACDState(closes){
   if(closes.length<35) return null;
   const ema12=calcEMA(closes,12);
@@ -140,7 +140,7 @@ function parseK(d){
 function renderCard(item, dir, index){
   const dirClass=dir==='L'?'L':'S';
   const dirLabel=dir==='L'?'LONG':'SHORT';
-  const stateText=dir==='L'?'完美多头发散':'完美空头发散';
+  const stateText=dir==='L'?'4H多头 + 15m死叉':'4H空头 + 15m金叉';
   const rr=item.risk>0?(Math.abs(item.tp-item.entry)/item.risk).toFixed(1):'--';
 
   return `
@@ -159,10 +159,9 @@ function renderCard(item, dir, index){
       盈亏比：<span class="val rr">1 : ${rr}</span>
     </div>
     <div class="reason">
-      <b>4H排列：</b>EMA5=${px(item.e5_4h)} / EMA10=${px(item.e10_4h)} / EMA20=${px(item.e20_4h)}<br>
-      <b>4H发散度：</b>${(item.spread*100).toFixed(2)}%（越大越发散，趋势越强）<br>
-      <b>15m进场：</b>${item.triggerText}（当前15m EMA20=${px(item.e20_15)}）<br>
-      <b>MACD(15m)：</b>DIFF=${item.macd15.toFixed(6)}
+      <b>4H：</b>EMA5=${px(item.e5_4h)} / EMA20=${px(item.e20_4h)}（差值 ${(item.spread*100).toFixed(2)}%）<br>
+      <b>15m：</b>${item.triggerText}，MACD DIFF=${item.macd15.toFixed(6)}<br>
+      <b>15m EMA20：</b>${px(item.e20_15)}
     </div>
   </div>`;
 }
@@ -191,7 +190,6 @@ async function startScan(){
       return volB-volA;
     });
 
-    // 前100池
     const top100=usdtList.slice(0,100).map(t=>t.instId.split('-')[0]);
     let done=0, fail=0, validCount=0;
 
@@ -207,12 +205,12 @@ async function startScan(){
       return Promise.all(ret);
     };
 
-    $('statusText').innerText="前100池 4H发散程度扫描中...";
+    $('statusText').innerText="前100池 4H方向 + 15m死叉扫描中...";
 
-    await asyncPool(10,top100,async(base)=>{
+    // 并发降到6，减少4G网络超时
+    await asyncPool(6,top100,async(base)=>{
       const instId=`${base}-USDT-SWAP`;
 
-      // 只需要 4H 和 15m
       const [kr4h,kr15]=await Promise.all([
         fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=80`),
         fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=80`)
@@ -222,80 +220,64 @@ async function startScan(){
       $('progressBar').style.width=`${Math.round((done/100)*100)}%`;
 
       if(kr4h.err||kr15.err||!kr4h.data||!kr15.data){fail++;return;}
-      if(kr4h.data.length<40||kr15.data.length<40){fail++;return;}
+      if(kr4h.data.length<25||kr15.data.length<40){fail++;return;}
 
       const k4h=parseK(kr4h.data);
       const k15=parseK(kr15.data);
       const n4h=k4h.c.length, n15=k15.c.length;
 
-      // ===== 4H EMA5 / EMA10 / EMA20 =====
+      // ===== 4H EMA5 / EMA20 =====
       const ema5_4h=calcEMA(k4h.c,5);
-      const ema10_4h=calcEMA(k4h.c,10);
       const ema20_4h=calcEMA(k4h.c,20);
-      const e5=ema5_4h[n4h-1], e10=ema10_4h[n4h-1], e20=ema20_4h[n4h-1];
-      const pe5=ema5_4h[n4h-2], pe10=ema10_4h[n4h-2], pe20=ema20_4h[n4h-2];
-      if(isNaN(e5)||isNaN(e10)||isNaN(e20)||isNaN(pe5)||isNaN(pe10)||isNaN(pe20)) return;
+      const e5=ema5_4h[n4h-1], e20=ema20_4h[n4h-1];
+      if(isNaN(e5)||isNaN(e20)) return;
 
-      // 完美向上发散：EMA5 > EMA10 > EMA20，且均向上（当前>前一根）
-      const bullSpread = (e5>e10) && (e10>e20) && (e5>pe5) && (e10>pe10) && (e20>pe20);
-      // 完美向下发散：EMA5 < EMA10 < EMA20，且均向下
-      const bearSpread = (e5<e10) && (e10<e20) && (e5<pe5) && (e10<pe10) && (e20<pe20);
+      const isBull4h = e5 > e20;   // 向上做多
+      const isBear4h = e5 < e20;   // 向下做空
+      if(!isBull4h && !isBear4h) return;
 
-      if(!bullSpread && !bearSpread) return;
-
-      // 发散程度：EMA5 与 EMA20 的差距相对 EMA20 的百分比，越大越发散
+      // 发散度：EMA5与EMA20差值比例，越大越发散
       const spread = Math.abs(e5-e20)/e20;
 
-      // ===== 15m MACD 状态 =====
+      // ===== 15m MACD =====
       const macd15=calcMACDState(k15.c);
       if(!macd15) return;
 
-      const c15=k15.c[n15-1], o15=k15.o[n15-1], l15=k15.l[n15-1], h15=k15.h[n15-1];
-      const isBearish15=c15<o15;
-      const isBullish15=c15>o15;
-
-      // 15m EMA20（用于参考）
+      const c15=k15.c[n15-1], l15=k15.l[n15-1], h15=k15.h[n15-1];
       const ema20_15=calcEMA(k15.c,20);
       const e20_15=ema20_15[n15-1];
       if(isNaN(e20_15)) return;
 
       validCount++;
 
-      // ===== 做多：4H完美向上发散 + 15m死叉（回调进场） =====
-      if(bullSpread){
-        // 15m死叉：MACD刚刚死叉或当前死叉
-        if(macd15.justDead || macd15.isDeadCross){
-          const entry=c15;
-          const sl=Math.min(l15, e20_15)*0.997;
-          const risk=entry-sl;
-          let tp=Math.max(...k15.h.slice(-50,-1));
-          if(tp-entry<risk*3) tp=entry+risk*3;
+      // ===== 做多：4H EMA5>20，15m死叉进场 =====
+      if(isBull4h && (macd15.justDead || macd15.isDeadCross)){
+        const entry=c15;
+        const sl=Math.min(l15, e20_15)*0.997;
+        const risk=entry-sl;
+        let tp=Math.max(...k15.h.slice(-50,-1));
+        if(tp-entry<risk*3) tp=entry+risk*3;
 
-          longCandidates.push({
-            base, entry, sl, tp, risk, spread,
-            e5_4h:e5, e10_4h:e10, e20_4h:e20, e20_15, macd15:macd15.curDiff,
-            triggerText: macd15.justDead?'15m MACD刚刚死叉（回调确认）':'15m MACD死叉状态（回调中）',
-            isBearish15
-          });
-        }
+        longCandidates.push({
+          base, entry, sl, tp, risk, spread,
+          e5_4h:e5, e20_4h:e20, e20_15, macd15:macd15.curDiff,
+          triggerText: macd15.justDead?'15m MACD刚刚死叉（回调确认）':'15m MACD死叉中（回调）'
+        });
       }
 
-      // ===== 做空：4H完美向下发散 + 15m金叉（反弹进场） =====
-      if(bearSpread){
-        if(macd15.justGolden || macd15.isGoldenCross){
-          const entry=c15;
-          const sl=Math.max(h15, e20_15)*1.003;
-          const risk=sl-entry;
-          let tp=Math.min(...k15.l.slice(-50,-1));
-          if(entry-tp<risk*3) tp=entry-risk*3;
+      // ===== 做空：4H EMA5<20，15m金叉进场 =====
+      if(isBear4h && (macd15.justGolden || macd15.isGoldenCross)){
+        const entry=c15;
+        const sl=Math.max(h15, e20_15)*1.003;
+        const risk=sl-entry;
+        let tp=Math.min(...k15.l.slice(-50,-1));
+        if(entry-tp<risk*3) tp=entry-risk*3;
 
-          shortCandidates.push({
-            base, entry, sl, tp, risk, spread,
-            e5_4h:e5, e10_4h:e10, e20_4h:e20, e20_15, macd15:macd15.curDiff,
-            triggerText: macd15.justGolden?'15m MACD刚刚金叉（反弹确认）':'15m MACD金叉状态（反弹中）',
-            isBullish15
-          });
-        }
+        shortCandidates.push({
+          base, entry, sl, tp, risk, spread,
+          e5_4h:e5, e20_4h:e20, e20_15, macd15:macd15.curDiff,
+          triggerText: macd15.justGolden?'15m MACD刚刚金叉（反弹确认）':'15m MACD金叉中（反弹）'
+        });
       }
     });
 
@@ -307,11 +289,11 @@ async function startScan(){
       return;
     }
 
-    // 排序：按发散程度 spread 降序（越发散越靠前）
+    // 按发散度降序
     longCandidates.sort((a,b)=> b.spread - a.spread);
     shortCandidates.sort((a,b)=> b.spread - a.spread);
 
-    $('statusText').innerText=`扫描完成：多头 ${longCandidates.length} 个，空头 ${shortCandidates.length} 个（按发散度排序）`;
+    $('statusText').innerText=`扫描完成：多头 ${longCandidates.length} 个，空头 ${shortCandidates.length} 个（按4H发散度排序）`;
 
     if(longCandidates.length>0){
       $('longTitle').style.display='flex';
