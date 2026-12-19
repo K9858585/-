@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>日线EMA5/10/20发散 + 4H回踩EMA20 + 15m进场 (前200池·多空各前2)</title>
+<title>日线EMA5/10/20发散 + 4H回踩EMA20 + 15m进场 (前100池·多空各前2)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -42,7 +42,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 日线EMA5/10/20发散 + 4H回踩EMA20 + 15m进场 (前200池)</h2>
+<h2>⚡ 日线EMA5/10/20发散 + 4H回踩EMA20 + 15m进场 (前100池)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -50,7 +50,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (多空各取最相近2个)</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前100币种 (多空各取最相近2个)</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px;background:#21262d;color:#fff;border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
@@ -146,22 +146,25 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// === 原版抓取（完全不动） ===
+// === 抓取逻辑（增加备用域名 + 重试，避免4G单域名超时） ===
 async function fetchOKX(path){
-  const targetUrl='https://www.okx.com'+path;
-  const ctrl=new AbortController();
-  const timer=setTimeout(()=>ctrl.abort(),8000);
-  try{
-    const res=await fetch(targetUrl,{signal:ctrl.signal});
-    clearTimeout(timer);
-    if(!res.ok) return {err:'HTTP '+res.status};
-    const j=await res.json();
-    if(j.code!=='0') return {err:j.msg};
-    return {data:j.data};
-  }catch(e){
-    clearTimeout(timer);
-    return {err:'网络超时'};
+  const hosts=['https://www.okx.com','https://aws.okx.com'];
+  for(const host of hosts){
+    const targetUrl=host+path;
+    const ctrl=new AbortController();
+    const timer=setTimeout(()=>ctrl.abort(),12000);
+    try{
+      const res=await fetch(targetUrl,{signal:ctrl.signal});
+      clearTimeout(timer);
+      if(!res.ok) continue;
+      const j=await res.json();
+      if(j.code!=='0') continue;
+      return {data:j.data};
+    }catch(e){
+      clearTimeout(timer);
+    }
   }
+  return {err:'网络超时'};
 }
 
 // === 原版解析（完全不动） ===
@@ -177,54 +180,53 @@ function parseK(d){
 
 // 渲染单个卡片
 function renderCard(prefix, idx, item, dir){
-  const cardId = prefix + (idx+1);
-  const crownId = prefix + 'Crown' + (idx+1);
-  const coinId = prefix + 'Coin' + (idx+1);
-  const entryId = prefix + 'Entry' + (idx+1);
-  const slId = prefix + 'SL' + (idx+1);
-  const tpId = prefix + 'TP' + (idx+1);
-  const rrId = prefix + 'RR' + (idx+1);
-  const reasonsId = prefix + 'Reasons' + (idx+1);
+  const cardId=prefix+(idx+1);
+  const crownId=prefix+'Crown'+(idx+1);
+  const coinId=prefix+'Coin'+(idx+1);
+  const entryId=prefix+'Entry'+(idx+1);
+  const slId=prefix+'SL'+(idx+1);
+  const tpId=prefix+'TP'+(idx+1);
+  const rrId=prefix+'RR'+(idx+1);
+  const reasonsId=prefix+'Reasons'+(idx+1);
 
   $(cardId).style.display='block';
 
   if(!item){
-    $(coinId).innerText = "无有效数据";
-    $(entryId).innerText="--"; $(slId).innerText="--"; $(tpId).innerText="--"; $(rrId).innerText="--";
-    $(reasonsId).innerHTML = `无符合条件的候选币种。`;
+    $(coinId).innerText="无有效数据";
+    $(entryId).innerText="--";$(slId).innerText="--";$(tpId).innerText="--";$(rrId).innerText="--";
+    $(reasonsId).innerHTML=`无符合条件的候选币种。`;
     return;
   }
 
-  $(coinId).innerText = item.base;
-  $(entryId).innerText = px(item.entry);
-  $(slId).innerText = px(item.sl);
-  $(tpId).innerText = px(item.tp);
-  const rr = item.risk>0 ? (Math.abs(item.tp-item.entry)/item.risk).toFixed(1) : '--';
-  $(rrId).innerText = `1 : ${rr}`;
+  $(coinId).innerText=item.base;
+  $(entryId).innerText=px(item.entry);
+  $(slId).innerText=px(item.sl);
+  $(tpId).innerText=px(item.tp);
+  const rr=item.risk>0?(Math.abs(item.tp-item.entry)/item.risk).toFixed(1):'--';
+  $(rrId).innerText=`1 : ${rr}`;
 
-  const dirName = dir==='L' ? '多头' : '空头';
-  const rank = `#${idx+1}`;
-  const scoreTag = item.score>=20 ? '完全满足' : item.score>=14 ? '高度接近' : item.score>=8 ? '部分接近' : '勉强接近';
-  $(crownId).innerText = `${dir==='L'?'🟢':'🔴'} ${item.base} · ${dirName}${rank} · ${scoreTag} (${item.score}/25)`;
+  const dirName=dir==='L'?'多头':'空头';
+  const rank=`#${idx+1}`;
+  const scoreTag=item.score>=20?'完全满足':item.score>=14?'高度接近':item.score>=8?'部分接近':'勉强接近';
+  $(crownId).innerText=`${dir==='L'?'🟢':'🔴'} ${item.base} · ${dirName}${rank} · ${scoreTag} (${item.score}/25)`;
 
-  // 拼接状态明细
-  let html = `<b>综合匹配分：</b><span class="${item.score>=18?'ok':'warn'}">${item.score}/25</span>（${scoreTag}）<br>`;
+  let html=`<b>综合匹配分：</b><span class="${item.score>=18?'ok':'warn'}">${item.score}/25</span>（${scoreTag}）<br>`;
 
   if(dir==='L'){
-    html += `<b>日线发散：</b>${item.dailyOk?'<span class="ok">EMA5>10>20 向上完美发散 ✓</span>':'<span class="bad">未完全发散 ✗</span>'}（差值 ${(item.dailyGap*100).toFixed(2)}%）<br>`;
-    html += `<b>4H回踩不破：</b>${item.hold4h?'<span class="ok">低点触及EMA20且收盘守住 ✓</span>':'<span class="bad">未回踩到位 ✗</span>'}（贴近度 ${(item.dist4h*100).toFixed(2)}%）<br>`;
-    html += `<b>15m进场：</b>${item.trigger15?'<span class="ok">回踩/突破EMA20 ✓</span>':'<span class="bad">尚未触发 ✗</span>'}；当前K线：${item.isBearish15?'<span class="ok">收阴 ✓</span>':'<span class="warn">收阳 ⚠️</span>'}<br>`;
+    html+=`<b>日线发散：</b>${item.dailyOk?'<span class="ok">EMA5>10>20 向上完美发散 ✓</span>':'<span class="bad">未完全发散 ✗</span>'}（差值 ${(item.dailyGap*100).toFixed(2)}%）<br>`;
+    html+=`<b>4H回踩不破：</b>${item.hold4h?'<span class="ok">低点触及EMA20且收盘守住 ✓</span>':'<span class="bad">未回踩到位 ✗</span>'}（贴近度 ${(item.dist4h*100).toFixed(2)}%）<br>`;
+    html+=`<b>15m进场：</b>${item.trigger15?'<span class="ok">回踩/突破EMA20 ✓</span>':'<span class="bad">尚未触发 ✗</span>'}；当前K线：${item.isBearish15?'<span class="ok">收阴 ✓</span>':'<span class="warn">收阳 ⚠️</span>'}<br>`;
   }else{
-    html += `<b>日线发散：</b>${item.dailyOk?'<span class="ok">EMA5<10<20 向下完美发散 ✓</span>':'<span class="bad">未完全发散 ✗</span>'}（差值 ${(item.dailyGap*100).toFixed(2)}%）<br>`;
-    html += `<b>4H反抽不破：</b>${item.hold4h?'<span class="ok">高点触及EMA20且收盘压住 ✓</span>':'<span class="bad">未反抽到位 ✗</span>'}（贴近度 ${(item.dist4h*100).toFixed(2)}%）<br>`;
-    html += `<b>15m进场：</b>${item.trigger15?'<span class="ok">反抽/跌破EMA20 ✓</span>':'<span class="bad">尚未触发 ✗</span>'}；当前K线：${item.isBullish15?'<span class="ok">收阳 ✓</span>':'<span class="warn">收阴 ⚠️</span>'}<br>`;
+    html+=`<b>日线发散：</b>${item.dailyOk?'<span class="ok">EMA5<10<20 向下完美发散 ✓</span>':'<span class="bad">未完全发散 ✗</span>'}（差值 ${(item.dailyGap*100).toFixed(2)}%）<br>`;
+    html+=`<b>4H反抽不破：</b>${item.hold4h?'<span class="ok">高点触及EMA20且收盘压住 ✓</span>':'<span class="bad">未反抽到位 ✗</span>'}（贴近度 ${(item.dist4h*100).toFixed(2)}%）<br>`;
+    html+=`<b>15m进场：</b>${item.trigger15?'<span class="ok">反抽/跌破EMA20 ✓</span>':'<span class="bad">尚未触发 ✗</span>'}；当前K线：${item.isBullish15?'<span class="ok">收阳 ✓</span>':'<span class="warn">收阴 ⚠️</span>'}<br>`;
   }
-  html += `<b>均线数值：</b>日线 EMA5=${px(item.e5d)} / EMA10=${px(item.e10d)} / EMA20=${px(item.e20d)}；4H EMA20=${px(item.e20_4h)}；15m EMA20=${px(item.e20_15)}`;
-  $(reasonsId).innerHTML = html;
+  html+=`<b>均线数值：</b>日线 EMA5=${px(item.e5d)} / EMA10=${px(item.e10d)} / EMA20=${px(item.e20d)}；4H EMA20=${px(item.e20_4h)}；15m EMA20=${px(item.e20_15)}`;
+  $(reasonsId).innerHTML=html;
 }
 
 async function startScan(){
-  $('statusText').innerText="获取前200成交额榜单...";
+  $('statusText').innerText="获取前100成交额榜单...";
   $('progressWrap').style.display='block';
   $('progressBar').style.width='0%';
   $('errorBox').style.display='none';
@@ -244,7 +246,8 @@ async function startScan(){
       return volB-volA;
     });
 
-    const top200=usdtList.slice(0,200).map(t=>t.instId.split('-')[0]);
+    // 改为前100
+    const top100=usdtList.slice(0,100).map(t=>t.instId.split('-')[0]);
     let done=0;
     let fail=0;
     let validCount=0;
@@ -261,9 +264,10 @@ async function startScan(){
       return Promise.all(ret);
     };
 
-    $('statusText').innerText="前200池 三周期共振评分扫描中...";
+    $('statusText').innerText="前100池 三周期共振评分扫描中...";
 
-    await asyncPool(12,top200,async(base)=>{
+    // 并发降到8，减少移动网络压力
+    await asyncPool(8,top100,async(base)=>{
       const instId=`${base}-USDT-SWAP`;
 
       const [kr1d,kr4h,kr15]=await Promise.all([
@@ -273,7 +277,7 @@ async function startScan(){
       ]);
 
       done++;
-      $('progressBar').style.width=`${Math.round((done/200)*100)}%`;
+      $('progressBar').style.width=`${Math.round((done/100)*100)}%`;
 
       if(kr1d.err||kr4h.err||kr15.err||!kr1d.data||!kr4h.data||!kr15.data){
         fail++; return;
@@ -296,9 +300,9 @@ async function startScan(){
       const prevE5d=ema5_1d[n1d-2], prevE10d=ema10_1d[n1d-2];
       if(isNaN(e5d)||isNaN(e10d)||isNaN(e20d)||isNaN(prevE5d)||isNaN(prevE10d)) return;
 
-      const dailyBull = (e5d>e10d) && (e10d>e20d) && (e5d>prevE5d) && (e10d>prevE10d);
-      const dailyBear = (e5d<e10d) && (e10d<e20d) && (e5d<prevE5d) && (e10d<prevE10d);
-      const dailyGap = Math.abs(e5d-e20d)/e20d;
+      const dailyBull=(e5d>e10d)&&(e10d>e20d)&&(e5d>prevE5d)&&(e10d>prevE10d);
+      const dailyBear=(e5d<e10d)&&(e10d<e20d)&&(e5d<prevE5d)&&(e10d<prevE10d);
+      const dailyGap=Math.abs(e5d-e20d)/e20d;
 
       // ===== 4H EMA20 =====
       const ema20_4h=calcEMA(k4h.c,20);
@@ -306,9 +310,9 @@ async function startScan(){
       if(isNaN(curE20_4h)) return;
       const c4=k4h.c[n4h-1], l4=k4h.l[n4h-1], h4=k4h.h[n4h-1];
 
-      const holdLong4h = (l4 <= curE20_4h*1.006) && (c4 >= curE20_4h*0.998);
-      const holdShort4h = (h4 >= curE20_4h*0.994) && (c4 <= curE20_4h*1.002);
-      const dist4h = Math.abs(c4-curE20_4h)/curE20_4h;
+      const holdLong4h=(l4<=curE20_4h*1.006)&&(c4>=curE20_4h*0.998);
+      const holdShort4h=(h4>=curE20_4h*0.994)&&(c4<=curE20_4h*1.002);
+      const dist4h=Math.abs(c4-curE20_4h)/curE20_4h;
 
       // ===== 15m EMA20 =====
       const ema20_15=calcEMA(k15.c,20);
@@ -318,69 +322,67 @@ async function startScan(){
       const isBearish15=c15<o15;
       const isBullish15=c15>o15;
 
-      const triggerLong15 = (l15 <= curE20_15*1.005 && c15 >= curE20_15*0.998) || (c15 > curE20_15 && k15.c[n15-2] <= ema20_15[n15-2]);
-      const triggerShort15 = (h15 >= curE20_15*0.995 && c15 <= curE20_15*1.002) || (c15 < curE20_15 && k15.c[n15-2] >= ema20_15[n15-2]);
+      const triggerLong15=(l15<=curE20_15*1.005&&c15>=curE20_15*0.998)||(c15>curE20_15&&k15.c[n15-2]<=ema20_15[n15-2]);
+      const triggerShort15=(h15>=curE20_15*0.995&&c15<=curE20_15*1.002)||(c15<curE20_15&&k15.c[n15-2]>=ema20_15[n15-2]);
 
       validCount++;
 
       // ===== 多头评分 =====
-      // 日线多头发散 10分（接近发散按差值给部分分）
-      let longScore = 0;
-      if(dailyBull) longScore += 10;
-      else if(e5d>e10d && e10d>e20d) longScore += 6; // 排列但未同时向上
-      else if(e5d>e10d || e10d>e20d) longScore += 3;
+      let longScore=0;
+      if(dailyBull) longScore+=10;
+      else if(e5d>e10d&&e10d>e20d) longScore+=6;
+      else if(e5d>e10d||e10d>e20d) longScore+=3;
 
-      if(holdLong4h) longScore += 7;
-      else if(c4>=curE20_4h) longScore += 4; // 在EMA20上方但没回踩
+      if(holdLong4h) longScore+=7;
+      else if(c4>=curE20_4h) longScore+=4;
 
-      if(triggerLong15) longScore += 5;
-      if(isBearish15) longScore += 3; // 收阴加分
+      if(triggerLong15) longScore+=5;
+      if(isBearish15) longScore+=3;
 
-      // 价格贴近4H EMA20 加分（0~0.5%内加分）
-      if(dist4h < 0.005) longScore += 2;
-      else if(dist4h < 0.015) longScore += 1;
+      if(dist4h<0.005) longScore+=2;
+      else if(dist4h<0.015) longScore+=1;
 
       // ===== 空头评分 =====
-      let shortScore = 0;
-      if(dailyBear) shortScore += 10;
-      else if(e5d<e10d && e10d<e20d) shortScore += 6;
-      else if(e5d<e10d || e10d<e20d) shortScore += 3;
+      let shortScore=0;
+      if(dailyBear) shortScore+=10;
+      else if(e5d<e10d&&e10d<e20d) shortScore+=6;
+      else if(e5d<e10d||e10d<e20d) shortScore+=3;
 
-      if(holdShort4h) shortScore += 7;
-      else if(c4<=curE20_4h) shortScore += 4;
+      if(holdShort4h) shortScore+=7;
+      else if(c4<=curE20_4h) shortScore+=4;
 
-      if(triggerShort15) shortScore += 5;
-      if(isBullish15) shortScore += 3;
+      if(triggerShort15) shortScore+=5;
+      if(isBullish15) shortScore+=3;
 
-      if(dist4h < 0.005) shortScore += 2;
-      else if(dist4h < 0.015) shortScore += 1;
+      if(dist4h<0.005) shortScore+=2;
+      else if(dist4h<0.015) shortScore+=1;
 
-      // 计算多头止损止盈
-      const entryL = c15;
-      const slL = Math.min(l15, l4)*0.997;
-      const riskL = entryL - slL;
-      let tpL = Math.max(...k15.h.slice(-50,-1));
-      if(tpL - entryL < riskL*3) tpL = entryL + riskL*3;
+      // 多头止损止盈
+      const entryL=c15;
+      const slL=Math.min(l15,l4)*0.997;
+      const riskL=entryL-slL;
+      let tpL=Math.max(...k15.h.slice(-50,-1));
+      if(tpL-entryL<riskL*3) tpL=entryL+riskL*3;
 
-      // 计算空头止损止盈
-      const entryS = c15;
-      const slS = Math.max(h15, h4)*1.003;
-      const riskS = slS - entryS;
-      let tpS = Math.min(...k15.l.slice(-50,-1));
-      if(entryS - tpS < riskS*3) tpS = entryS - riskS*3;
+      // 空头止损止盈
+      const entryS=c15;
+      const slS=Math.max(h15,h4)*1.003;
+      const riskS=slS-entryS;
+      let tpS=Math.min(...k15.l.slice(-50,-1));
+      if(entryS-tpS<riskS*3) tpS=entryS-riskS*3;
 
       longPool.push({
-        base, entry:entryL, sl:slL, tp:tpL, risk:riskL,
-        score:longScore, dailyOk:dailyBull, dailyGap,
-        hold4h:holdLong4h, dist4h, trigger15:triggerLong15, isBearish15,
-        e5d, e10d, e20d, e20_4h:curE20_4h, e20_15:curE20_15
+        base,entry:entryL,sl:slL,tp:tpL,risk:riskL,
+        score:longScore,dailyOk:dailyBull,dailyGap,
+        hold4h:holdLong4h,dist4h,trigger15:triggerLong15,isBearish15,
+        e5d,e10d,e20d,e20_4h:curE20_4h,e20_15:curE20_15
       });
 
       shortPool.push({
-        base, entry:entryS, sl:slS, tp:tpS, risk:riskS,
-        score:shortScore, dailyOk:dailyBear, dailyGap,
-        hold4h:holdShort4h, dist4h, trigger15:triggerShort15, isBullish15,
-        e5d, e10d, e20d, e20_4h:curE20_4h, e20_15:curE20_15
+        base,entry:entryS,sl:slS,tp:tpS,risk:riskS,
+        score:shortScore,dailyOk:dailyBear,dailyGap,
+        hold4h:holdShort4h,dist4h,trigger15:triggerShort15,isBullish15,
+        e5d,e10d,e20d,e20_4h:curE20_4h,e20_15:curE20_15
       });
     });
 
@@ -392,20 +394,18 @@ async function startScan(){
       return;
     }
 
-    // 排序：按评分降序，评分相同按4H贴近度升序
-    longPool.sort((a,b)=> b.score-a.score || a.dist4h-b.dist4h);
-    shortPool.sort((a,b)=> b.score-a.score || a.dist4h-b.dist4h);
+    longPool.sort((a,b)=>b.score-a.score||a.dist4h-b.dist4h);
+    shortPool.sort((a,b)=>b.score-a.score||a.dist4h-b.dist4h);
 
-    // 取前2
-    const topLong = longPool.slice(0,2);
-    const topShort = shortPool.slice(0,2);
+    const topLong=longPool.slice(0,2);
+    const topShort=shortPool.slice(0,2);
 
     $('statusText').innerText=`扫描完成：有效${validCount}个｜多头顶2已选出｜空头顶2已选出`;
 
-    renderCard('long', 0, topLong[0], 'L');
-    renderCard('long', 1, topLong[1], 'L');
-    renderCard('short', 0, topShort[0], 'S');
-    renderCard('short', 1, topShort[1], 'S');
+    renderCard('long',0,topLong[0],'L');
+    renderCard('long',1,topLong[1],'L');
+    renderCard('short',0,topShort[0],'S');
+    renderCard('short',1,topShort[1],'S');
 
   }catch(e){
     $('progressWrap').style.display='none';
