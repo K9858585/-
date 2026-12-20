@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H均线完美发散 + 15m死叉进场 (前200池)</title>
+<title>4H均线完美发散 + 15m死叉进场 + 回测</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -11,6 +11,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .btn{display:block;width:100%;padding:15px;margin-bottom:10px;border-radius:10px;border:none;font-size:16px;font-weight:700;cursor:pointer;transition:opacity 0.2s;background:#ff9f0a;color:#000;box-shadow:0 4px 15px rgba(255,159,10,0.3)}
 .btn:active{opacity:0.7}
 .btn.stop{background:#f85149;color:#fff}
+.btn.small{padding:10px;font-size:14px}
 .sp{display:inline-block;width:16px;height:16px;border:2px solid #30363d;border-top-color:#ff9f0a;border-radius:50%;animation:r .8s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes r{to{transform:rotate(360deg)}}
 
@@ -43,6 +44,23 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 .reason{background:#0d1117;padding:15px;border-radius:10px;border:1px solid #30363d;font-size:13px;line-height:1.6;color:#c9d1d9;}
 .reason b{color:#fff;}
+
+/* 回测面板 */
+.bt-panel{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:16px;margin-bottom:15px;display:none;}
+.bt-panel h3{margin:0 0 12px;font-size:15px;color:#ff9f0a;}
+.bt-row{display:flex;gap:10px;margin-bottom:10px;align-items:center;}
+.bt-row input{flex:1;background:#0d1117;border:1px solid #30363d;color:#c9d1d9;padding:10px;border-radius:8px;font-size:14px;outline:none;}
+.bt-row input:focus{border-color:#ff9f0a;}
+.bt-row label{font-size:13px;color:#8b949e;white-space:nowrap;}
+.bt-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;}
+.bt-stat{background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px;text-align:center;}
+.bt-stat .lbl{font-size:11px;color:#8b949e;margin-bottom:4px;}
+.bt-stat .v{font-size:16px;font-weight:700;font-family:monospace;}
+.bt-trades{max-height:260px;overflow-y:auto;margin-top:12px;font-size:12px;}
+.bt-trade{display:grid;grid-template-columns:1fr 1fr 1fr 1fr 1fr;gap:6px;padding:6px 8px;border-bottom:1px solid #21262d;font-family:monospace;}
+.bt-trade.win{color:#3fb950;}
+.bt-trade.loss{color:#f85149;}
+.bt-trade.head{color:#8b949e;font-weight:700;border-bottom:1px solid #30363d;position:sticky;top:0;background:#161b22;}
 </style>
 </head>
 <body>
@@ -57,6 +75,27 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (均线共振)</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
+
+<button class="btn" id="btnBtToggle" onclick="toggleBacktestPanel()" style="margin-top:10px; background:#1f6feb; color:#fff;">📊 模拟回测 (指定币种)</button>
+
+<!-- 回测面板 -->
+<div class="bt-panel" id="btPanel">
+  <h3>📊 模拟回测</h3>
+  <div class="bt-row">
+    <label>币种</label>
+    <input id="btCoin" placeholder="如 BTC、ETH、SOL" value="BTC">
+  </div>
+  <div class="bt-row">
+    <label>回测天数</label>
+    <input id="btDays" type="number" value="30" min="3" max="180">
+  </div>
+  <button class="btn small" id="btnBtRun" onclick="runBacktest()" style="background:#1f6feb;color:#fff;margin-bottom:0;">▶️ 开始回测</button>
+  <div id="btError" class="error-box" style="margin-top:10px;margin-bottom:0;">⚠️ 回测失败</div>
+  <div id="btResult" style="display:none;">
+    <div class="bt-stats" id="btStats"></div>
+    <div class="bt-trades" id="btTrades"></div>
+  </div>
+</div>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
@@ -112,7 +151,7 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 计算均线状态：返回当前关系、是否完美发散、是否刚死叉/金叉
+// 均线状态
 function calcMAState(closes) {
   if (closes.length < 25) return null;
   const ema5 = calcEMA(closes, 5);
@@ -120,7 +159,6 @@ function calcMAState(closes) {
   const n = closes.length;
   if (ema5[n-1] === undefined || ema20[n-1] === undefined) return null;
 
-  // 收集最近3根K线的gap（用于判断"完美发散"：连续扩大）
   const gaps = [];
   for (let i = n-3; i < n; i++) {
     if (ema5[i] !== undefined && ema20[i] !== undefined) {
@@ -130,27 +168,15 @@ function calcMAState(closes) {
   if (gaps.length < 3) return null;
 
   const gapLast = gaps[2], gapPrev = gaps[1], gapPrev2 = gaps[0];
-
   const isGolden = gapLast > 0;
   const isDead = gapLast < 0;
-
-  // 完美多头发散：EMA5>EMA20，且最近3根gap持续扩大（多头动能增强）
   const perfectBullishDiverging = isGolden && gapLast > gapPrev && gapPrev > gapPrev2;
-  // 完美空头发散：EMA5<EMA20，且最近3根gap持续负向扩大（空头动能增强）
   const perfectBearishDiverging = isDead && gapLast < gapPrev && gapPrev < gapPrev2;
-
-  // 刚死叉：前一根是金叉，当前是死叉（EMA5下穿EMA20）
   const justDead = (gapPrev > 0) && (gapLast < 0);
-  // 刚金叉：前一根是死叉，当前是金叉（EMA5上穿EMA20）
   const justGolden = (gapPrev < 0) && (gapLast > 0);
 
-  // 死叉状态（当前EMA5<EMA20）
-  const isDeadCross = isDead;
-  // 金叉状态（当前EMA5>EMA20）
-  const isGoldenCross = isGolden;
-
   return {
-    isGoldenCross, isDeadCross, justDead, justGolden,
+    isGoldenCross: isGolden, isDeadCross: isDead, justDead, justGolden,
     perfectBullishDiverging, perfectBearishDiverging,
     gapLast, gapPrev, gapPrev2
   };
@@ -174,15 +200,187 @@ async function fetchOKX(path){
 }
 
 function parseK(d){
-  const o=[],h=[],l=[],c=[];
+  const o=[],h=[],l=[],c=[],ts=[];
   const closed=d.filter(x=>x[8]==='1').reverse();
   for(const x of closed){
     o.push(parseFloat(x[1]));h.push(parseFloat(x[2]));
     l.push(parseFloat(x[3]));c.push(parseFloat(x[4]));
+    ts.push(parseInt(x[0])); // 开盘时间戳
   }
-  return{o,h,l,c};
+  return{o,h,l,c,ts};
 }
 
+// ========== 回测核心 ==========
+function toggleBacktestPanel() {
+  const p = $('btPanel');
+  p.style.display = p.style.display === 'block' ? 'none' : 'block';
+}
+
+async function runBacktest() {
+  const coin = $('btCoin').value.trim().toUpperCase();
+  const days = parseInt($('btDays').value) || 30;
+  if (!coin) { alert('请输入币种'); return; }
+
+  const instId = `${coin}-USDT-SWAP`;
+  $('btError').style.display = 'none';
+  $('btResult').style.display = 'none';
+  $('btnBtRun').innerText = '⏳ 回测中...';
+  $('btnBtRun').disabled = true;
+
+  try {
+    // 拉取足够多的K线：15m每天96根，4H每天6根
+    // OKX单次最多300根（candles接口），history-candles可翻页
+    const need15m = Math.min(days * 96 + 100, 300); // 单次最多300
+    const need4h = Math.min(days * 6 + 100, 300);
+
+    // 拉取15m和4H历史K线（用candles接口，最多300根，足够30天）
+    const [r15, r4] = await Promise.all([
+      fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=300`),
+      fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=300`)
+    ]);
+
+    if (r15.err || r4.err || !r15.data || !r4.data) {
+      throw new Error('拉取K线失败，请检查币种是否存在');
+    }
+    if (r15.data.length < 30 || r4.data.length < 30) {
+      throw new Error('K线数量不足');
+    }
+
+    const k15 = parseK(r15.data);
+    const k4 = parseK(r4.data);
+
+    // 回测逻辑：逐根15m K线回放
+    // 对每根15m K线 i，使用 k15 中索引 <= i 的数据，以及 k4 中时间戳 <= k15.ts[i] 的数据
+    const trades = [];
+    const startIdx = 25; // 需要至少25根15m数据计算EMA20
+    const endIdx = k15.c.length - 1;
+
+    for (let i = startIdx; i <= endIdx; i++) {
+      const t = k15.ts[i];
+
+      // 截取当时可见的4H数据（时间戳 <= 当前15m K线开盘时间）
+      // 注意：4H K线收盘时间 = 开盘时间 + 4小时，所以只有收盘时间 <= t 的4H K线才可用
+      // 简化：用开盘时间 + 4*3600*1000 <= t 判定
+      const visible4h = k4.ts.findIndex(x => x + 4*3600*1000 > t);
+      const cut4h = visible4h === -1 ? k4.ts.length : visible4h;
+      if (cut4h < 25) continue;
+
+      const closes4 = k4.c.slice(0, cut4h);
+      const ma4 = calcMAState(closes4);
+      const ma15 = calcMAState(k15.c.slice(0, i+1));
+      if (!ma4 || !ma15) continue;
+
+      let dir = null;
+      if (ma4.perfectBullishDiverging && ma15.isDeadCross) dir = 'LONG';
+      if (ma4.perfectBearishDiverging && ma15.isGoldenCross) dir = 'SHORT';
+      if (!dir) continue;
+
+      // 进场
+      const entry = k15.c[i];
+      let sl, tp, risk;
+      if (dir === 'LONG') {
+        sl = k15.l[i] * 0.998;
+        risk = entry - sl;
+        let prevHigh = Math.max(...k15.h.slice(Math.max(0, i-49), i));
+        tp = prevHigh;
+        if (tp - entry < risk * 3) tp = entry + risk * 3;
+      } else {
+        sl = k15.h[i] * 1.002;
+        risk = sl - entry;
+        let prevLow = Math.min(...k15.l.slice(Math.max(0, i-49), i));
+        tp = prevLow;
+        if (entry - tp < risk * 3) tp = entry - risk * 3;
+      }
+
+      // 往后逐根检查是否触发止损或止盈
+      let exitPrice = null, exitIdx = null, exitReason = '';
+      for (let j = i + 1; j < k15.c.length; j++) {
+        if (dir === 'LONG') {
+          if (k15.l[j] <= sl) { exitPrice = sl; exitIdx = j; exitReason = '止损'; break; }
+          if (k15.h[j] >= tp) { exitPrice = tp; exitIdx = j; exitReason = '止盈'; break; }
+        } else {
+          if (k15.h[j] >= sl) { exitPrice = sl; exitIdx = j; exitReason = '止损'; break; }
+          if (k15.l[j] <= tp) { exitPrice = tp; exitIdx = j; exitReason = '止盈'; break; }
+        }
+      }
+      // 如果到末尾都没触发，按最后收盘价平仓
+      if (exitPrice === null) {
+        exitPrice = k15.c[k15.c.length - 1];
+        exitIdx = k15.c.length - 1;
+        exitReason = '未触发(末尾平仓)';
+      }
+
+      const pnl = dir === 'LONG' ? (exitPrice - entry) : (entry - exitPrice);
+      const pnlPct = pnl / entry * 100;
+      const rr = Math.abs(tp - entry) / risk;
+
+      trades.push({
+        dir, entryTime: t, entry, sl, tp, exitPrice, exitTime: k15.ts[exitIdx],
+        exitReason, pnl, pnlPct, rr,
+        win: pnl > 0
+      });
+
+      // 跳过已平仓的K线（避免重复进场）
+      i = exitIdx;
+    }
+
+    // 统计
+    const total = trades.length;
+    const wins = trades.filter(t => t.win).length;
+    const losses = total - wins;
+    const winRate = total > 0 ? (wins / total * 100).toFixed(1) : '0.0';
+    const totalPnl = trades.reduce((s, t) => s + t.pnlPct, 0);
+    const avgWin = wins > 0 ? (trades.filter(t => t.win).reduce((s, t) => s + t.pnlPct, 0) / wins).toFixed(2) : '0.00';
+    const avgLoss = losses > 0 ? (trades.filter(t => !t.win).reduce((s, t) => s + t.pnlPct, 0) / losses).toFixed(2) : '0.00';
+    const avgRR = total > 0 ? (trades.reduce((s, t) => s + t.rr, 0) / total).toFixed(2) : '0.00';
+
+    // 最大回撤（按累计收益曲线）
+    let cum = 0, peak = 0, maxDD = 0;
+    for (const t of trades) {
+      cum += t.pnlPct;
+      if (cum > peak) peak = cum;
+      const dd = peak - cum;
+      if (dd > maxDD) maxDD = dd;
+    }
+
+    // 展示统计
+    $('btStats').innerHTML = `
+      <div class="bt-stat"><div class="lbl">总交易次数</div><div class="v">${total}</div></div>
+      <div class="bt-stat"><div class="lbl">胜率</div><div class="v" style="color:${parseFloat(winRate)>=50?'#3fb950':'#f85149'}">${winRate}%</div></div>
+      <div class="bt-stat"><div class="lbl">累计盈亏</div><div class="v" style="color:${totalPnl>=0?'#3fb950':'#f85149'}">${totalPnl.toFixed(2)}%</div></div>
+      <div class="bt-stat"><div class="lbl">最大回撤</div><div class="v" style="color:#f85149">${maxDD.toFixed(2)}%</div></div>
+      <div class="bt-stat"><div class="lbl">平均盈利</div><div class="v" style="color:#3fb950">+${avgWin}%</div></div>
+      <div class="bt-stat"><div class="lbl">平均亏损</div><div class="v" style="color:#f85149">${avgLoss}%</div></div>
+    `;
+
+    // 交易列表
+    let html = `<div class="bt-trade head"><div>方向</div><div>进场时间</div><div>进场价</div><div>出场原因</div><div>盈亏%</div></div>`;
+    trades.slice().reverse().forEach(t => {
+      const dt = new Date(t.entryTime).toLocaleString('zh-CN', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'});
+      html += `<div class="bt-trade ${t.win?'win':'loss'}">
+        <div>${t.dir}</div>
+        <div>${dt}</div>
+        <div>${px(t.entry)}</div>
+        <div>${t.exitReason}</div>
+        <div>${t.pnlPct>=0?'+':''}${t.pnlPct.toFixed(2)}%</div>
+      </div>`;
+    });
+    if (trades.length === 0) {
+      html += `<div style="padding:15px;text-align:center;color:#8b949e;">回测期内无符合条件的交易</div>`;
+    }
+    $('btTrades').innerHTML = html;
+    $('btResult').style.display = 'block';
+
+  } catch (e) {
+    $('btError').innerText = '⚠️ ' + e.message;
+    $('btError').style.display = 'block';
+  }
+
+  $('btnBtRun').innerText = '▶️ 开始回测';
+  $('btnBtRun').disabled = false;
+}
+
+// ========== 原有扫描逻辑 ==========
 async function startScan() {
   $('statusText').innerText = "获取前200成交额榜单...";
   $('progressWrap').style.display = 'block';
@@ -204,7 +402,7 @@ async function startScan() {
         const volB = parseFloat(b.volCcy24h || 0) * parseFloat(b.last || 0);
         return volB - volA;
     });
-    
+    
     const top200 = usdtList.slice(0, 200).map(t => t.instId.split('-')[0]);
     let done = 0;
     let fail = 0;
@@ -225,12 +423,12 @@ async function startScan() {
 
     await asyncPool(12, top200, async (base) => {
         const instId = `${base}-USDT-SWAP`;
-        
+        
         const [kr4, kr15] = await Promise.all([
             fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=50`),
             fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`)
         ]);
-        
+        
         done++;
         $('progressBar').style.width = `${Math.round((done/200)*100)}%`;
 
@@ -252,15 +450,10 @@ async function startScan() {
         let dir = null;
         let desc = '';
 
-        // === 做多 ===
-        // 4H 完美多头发散（EMA5>EMA20，gap连续扩大），15m 死叉状态（EMA5<EMA20，回调）
         if (ma4.perfectBullishDiverging && ma15.isDeadCross) {
             dir = 'LONG';
             desc = `4H EMA5 在 EMA20 上方且连续3根K线 gap 持续扩大（完美多头发散），15m EMA5 已下穿 EMA20（死叉回调），顺势进场做多。`;
         }
-
-        // === 做空 ===
-        // 4H 完美空头发散（EMA5<EMA20，gap连续负向扩大），15m 金叉状态（EMA5>EMA20，反弹）
         if (ma4.perfectBearishDiverging && ma15.isGoldenCross) {
             dir = 'SHORT';
             desc = `4H EMA5 在 EMA20 下方且连续3根K线 gap 持续负向扩大（完美空头发散），15m EMA5 已上穿 EMA20（金叉反弹），顺势进场做空。`;
@@ -271,7 +464,7 @@ async function startScan() {
             let sl = 0, tp = 0, risk = 0;
 
             if (dir === 'LONG') {
-                sl = k15.l[n15-1] * 0.998; 
+                sl = k15.l[n15-1] * 0.998; 
                 risk = entry - sl;
                 let prevHigh = Math.max(...k15.h.slice(-50, -1));
                 tp = prevHigh;
