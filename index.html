@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H均线趋势 + 15m死叉做多 (前200池)</title>
+<title>4H均线发散 + 15m金叉/死叉 (顺大顺小)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H均线定趋势 + 15m死叉做多 / 金叉做空</h2>
+<h2>⚡ 4H均线发散 + 15m金叉/死叉 (顺大顺小)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -61,7 +61,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 4H向上趋势 + 15m死叉进场做多</div>
+  <div class="crown L">🟢 4H向上发散 + 15m金叉(即将/刚形成)</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -78,7 +78,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 4H向下趋势 + 15m金叉进场做空</div>
+  <div class="crown S">🔴 4H向下发散 + 15m死叉(即将/刚形成)</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -112,7 +112,7 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 均线状态分析
+// 均线状态分析（支持“即将交叉”和“刚刚交叉”）
 function calcMAState(closes) {
   if (closes.length < 25) return null;
   const ema5 = calcEMA(closes, 5);
@@ -120,29 +120,46 @@ function calcMAState(closes) {
   const n = closes.length;
   if (ema5[n-1] === undefined || ema20[n-1] === undefined) return null;
   if (ema5[n-2] === undefined || ema20[n-2] === undefined) return null;
+  if (ema5[n-3] === undefined || ema20[n-3] === undefined) return null;
 
   const gapLast = ema5[n-1] - ema20[n-1];
   const gapPrev = ema5[n-2] - ema20[n-2];
+  const gapPrev2 = ema5[n-3] - ema20[n-3];
 
   const isGolden = gapLast > 0;
   const isDead = gapLast < 0;
 
-  // 4H趋势：向上 = EMA5>EMA20 且 gap扩大；向下 = EMA5<EMA20 且 gap负向扩大
+  // 4H趋势发散
   const bullishDiverging = isGolden && gapLast > gapPrev;
   const bearishDiverging = isDead && gapLast < gapPrev;
 
-  // 15m刚交叉：死叉 = 前一根金叉 当前死叉；金叉 = 前一根死叉 当前金叉
-  const justDead = (gapPrev > 0) && (gapLast < 0);
+  // 刚刚金叉：前一根死叉，当前金叉
   const justGolden = (gapPrev < 0) && (gapLast > 0);
+  // 刚刚死叉：前一根金叉，当前死叉
+  const justDead = (gapPrev > 0) && (gapLast < 0);
+
+  // 即将金叉：当前死叉，但 gap 正在收窄（负值向0靠近），且收窄速度在加快或持续
+  const approachingGolden = isDead && (gapLast > gapPrev) && (gapLast < 0);
+  // 即将死叉：当前金叉，但 gap 正在收窄（正值向0靠近）
+  const approachingDead = isGolden && (gapLast < gapPrev) && (gapLast > 0);
+
+  // 综合：金叉信号 = 刚刚金叉 或 即将金叉
+  const goldenSignal = justGolden || approachingGolden;
+  // 死叉信号 = 刚刚死叉 或 即将死叉
+  const deadSignal = justDead || approachingDead;
 
   return {
     isGoldenCross: isGolden,
     isDeadCross: isDead,
     bullishDiverging,
     bearishDiverging,
-    justDead,
     justGolden,
-    gapLast, gapPrev
+    justDead,
+    approachingGolden,
+    approachingDead,
+    goldenSignal,
+    deadSignal,
+    gapLast, gapPrev, gapPrev2
   };
 }
 
@@ -194,7 +211,7 @@ async function startScan() {
         const volB = parseFloat(b.volCcy24h || 0) * parseFloat(b.last || 0);
         return volB - volA;
     });
-    
+    
     const top200 = usdtList.slice(0, 200).map(t => t.instId.split('-')[0]);
     let done = 0;
     let fail = 0;
@@ -211,16 +228,16 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    $('statusText').innerText = "趋势 + 15m刚交叉扫描中...";
+    $('statusText').innerText = "顺大顺小 + 15m金叉/死叉扫描中...";
 
     await asyncPool(12, top200, async (base) => {
         const instId = `${base}-USDT-SWAP`;
-        
+        
         const [kr4, kr15] = await Promise.all([
             fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=50`),
             fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`)
         ]);
-        
+        
         done++;
         $('progressBar').style.width = `${Math.round((done/200)*100)}%`;
 
@@ -242,16 +259,18 @@ async function startScan() {
         let dir = null;
         let desc = '';
 
-        // 做多：4H向上趋势，15m刚死叉进场
-        if (ma4.bullishDiverging && ma15.justDead) {
+        // 做多：4H向上发散，15m金叉（即将或刚刚）
+        if (ma4.bullishDiverging && ma15.goldenSignal) {
             dir = 'LONG';
-            desc = `4H EMA5 在 EMA20 上方且 gap 扩大（向上趋势），15m EMA5 刚刚下穿 EMA20（死叉回调），顺势进场做多。`;
+            const type = ma15.justGolden ? '刚刚金叉' : '即将金叉';
+            desc = `4H EMA5 在 EMA20 上方且 gap 扩大（向上发散），15m EMA5 出现${type}信号，顺大势进场做多。`;
         }
 
-        // 做空：4H向下趋势，15m刚金叉进场
-        if (ma4.bearishDiverging && ma15.justGolden) {
+        // 做空：4H向下发散，15m死叉（即将或刚刚）
+        if (ma4.bearishDiverging && ma15.deadSignal) {
             dir = 'SHORT';
-            desc = `4H EMA5 在 EMA20 下方且 gap 负向扩大（向下趋势），15m EMA5 刚刚上穿 EMA20（金叉反弹），顺势进场做空。`;
+            const type = ma15.justDead ? '刚刚死叉' : '即将死叉';
+            desc = `4H EMA5 在 EMA20 下方且 gap 负向扩大（向下发散），15m EMA5 出现${type}信号，顺大势进场做空。`;
         }
 
         if (dir) {
@@ -259,7 +278,7 @@ async function startScan() {
             let sl = 0, tp = 0, risk = 0;
 
             if (dir === 'LONG') {
-                sl = k15.l[n15-1] * 0.998; 
+                sl = k15.l[n15-1] * 0.998; 
                 risk = entry - sl;
                 let prevHigh = Math.max(...k15.h.slice(-50, -1));
                 tp = prevHigh;
