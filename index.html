@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H均线完美发散 + 15m死叉进场 (前200池)</title>
+<title>4H均线趋势 + 15m死叉做多 (前200池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H均线完美发散 + 15m死叉进场</h2>
+<h2>⚡ 4H均线定趋势 + 15m死叉做多 / 金叉做空</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -55,13 +55,13 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (均线共振)</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (趋势+交叉)</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 4H完美多头发散 + 15m死叉回调</div>
+  <div class="crown L">🟢 4H向上趋势 + 15m死叉进场做多</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -78,7 +78,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 4H完美空头发散 + 15m金叉反弹</div>
+  <div class="crown S">🔴 4H向下趋势 + 15m金叉进场做空</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -112,47 +112,37 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 计算均线状态：返回当前关系、是否完美发散、是否刚死叉/金叉
+// 均线状态分析
 function calcMAState(closes) {
   if (closes.length < 25) return null;
   const ema5 = calcEMA(closes, 5);
   const ema20 = calcEMA(closes, 20);
   const n = closes.length;
   if (ema5[n-1] === undefined || ema20[n-1] === undefined) return null;
+  if (ema5[n-2] === undefined || ema20[n-2] === undefined) return null;
 
-  // 收集最近3根K线的gap（用于判断"完美发散"：连续扩大）
-  const gaps = [];
-  for (let i = n-3; i < n; i++) {
-    if (ema5[i] !== undefined && ema20[i] !== undefined) {
-      gaps.push(ema5[i] - ema20[i]);
-    }
-  }
-  if (gaps.length < 3) return null;
-
-  const gapLast = gaps[2], gapPrev = gaps[1], gapPrev2 = gaps[0];
+  const gapLast = ema5[n-1] - ema20[n-1];
+  const gapPrev = ema5[n-2] - ema20[n-2];
 
   const isGolden = gapLast > 0;
   const isDead = gapLast < 0;
 
-  // 完美多头发散：EMA5>EMA20，且最近3根gap持续扩大（多头动能增强）
-  const perfectBullishDiverging = isGolden && gapLast > gapPrev && gapPrev > gapPrev2;
-  // 完美空头发散：EMA5<EMA20，且最近3根gap持续负向扩大（空头动能增强）
-  const perfectBearishDiverging = isDead && gapLast < gapPrev && gapPrev < gapPrev2;
+  // 4H趋势：向上 = EMA5>EMA20 且 gap扩大；向下 = EMA5<EMA20 且 gap负向扩大
+  const bullishDiverging = isGolden && gapLast > gapPrev;
+  const bearishDiverging = isDead && gapLast < gapPrev;
 
-  // 刚死叉：前一根是金叉，当前是死叉（EMA5下穿EMA20）
+  // 15m刚交叉：死叉 = 前一根金叉 当前死叉；金叉 = 前一根死叉 当前金叉
   const justDead = (gapPrev > 0) && (gapLast < 0);
-  // 刚金叉：前一根是死叉，当前是金叉（EMA5上穿EMA20）
   const justGolden = (gapPrev < 0) && (gapLast > 0);
 
-  // 死叉状态（当前EMA5<EMA20）
-  const isDeadCross = isDead;
-  // 金叉状态（当前EMA5>EMA20）
-  const isGoldenCross = isGolden;
-
   return {
-    isGoldenCross, isDeadCross, justDead, justGolden,
-    perfectBullishDiverging, perfectBearishDiverging,
-    gapLast, gapPrev, gapPrev2
+    isGoldenCross: isGolden,
+    isDeadCross: isDead,
+    bullishDiverging,
+    bearishDiverging,
+    justDead,
+    justGolden,
+    gapLast, gapPrev
   };
 }
 
@@ -204,7 +194,7 @@ async function startScan() {
         const volB = parseFloat(b.volCcy24h || 0) * parseFloat(b.last || 0);
         return volB - volA;
     });
-    
+    
     const top200 = usdtList.slice(0, 200).map(t => t.instId.split('-')[0]);
     let done = 0;
     let fail = 0;
@@ -221,16 +211,16 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    $('statusText').innerText = "均线完美发散 + 15m交叉扫描中...";
+    $('statusText').innerText = "趋势 + 15m刚交叉扫描中...";
 
     await asyncPool(12, top200, async (base) => {
         const instId = `${base}-USDT-SWAP`;
-        
+        
         const [kr4, kr15] = await Promise.all([
             fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=50`),
             fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`)
         ]);
-        
+        
         done++;
         $('progressBar').style.width = `${Math.round((done/200)*100)}%`;
 
@@ -252,18 +242,16 @@ async function startScan() {
         let dir = null;
         let desc = '';
 
-        // === 做多 ===
-        // 4H 完美多头发散（EMA5>EMA20，gap连续扩大），15m 死叉状态（EMA5<EMA20，回调）
-        if (ma4.perfectBullishDiverging && ma15.isDeadCross) {
+        // 做多：4H向上趋势，15m刚死叉进场
+        if (ma4.bullishDiverging && ma15.justDead) {
             dir = 'LONG';
-            desc = `4H EMA5 在 EMA20 上方且连续3根K线 gap 持续扩大（完美多头发散），15m EMA5 已下穿 EMA20（死叉回调），顺势进场做多。`;
+            desc = `4H EMA5 在 EMA20 上方且 gap 扩大（向上趋势），15m EMA5 刚刚下穿 EMA20（死叉回调），顺势进场做多。`;
         }
 
-        // === 做空 ===
-        // 4H 完美空头发散（EMA5<EMA20，gap连续负向扩大），15m 金叉状态（EMA5>EMA20，反弹）
-        if (ma4.perfectBearishDiverging && ma15.isGoldenCross) {
+        // 做空：4H向下趋势，15m刚金叉进场
+        if (ma4.bearishDiverging && ma15.justGolden) {
             dir = 'SHORT';
-            desc = `4H EMA5 在 EMA20 下方且连续3根K线 gap 持续负向扩大（完美空头发散），15m EMA5 已上穿 EMA20（金叉反弹），顺势进场做空。`;
+            desc = `4H EMA5 在 EMA20 下方且 gap 负向扩大（向下趋势），15m EMA5 刚刚上穿 EMA20（金叉反弹），顺势进场做空。`;
         }
 
         if (dir) {
@@ -271,7 +259,7 @@ async function startScan() {
             let sl = 0, tp = 0, risk = 0;
 
             if (dir === 'LONG') {
-                sl = k15.l[n15-1] * 0.998; 
+                sl = k15.l[n15-1] * 0.998; 
                 risk = entry - sl;
                 let prevHigh = Math.max(...k15.h.slice(-50, -1));
                 tp = prevHigh;
