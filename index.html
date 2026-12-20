@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>日线已金叉池 + 15m马上金叉做多 (前五打分)</title>
+<title>日线已金叉池 + 15m马上金叉做多 (前50池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -55,7 +55,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 日线已金叉池 + 15m马上金叉做多</h2>
+<h2>⚡ 日线已金叉池 + 15m马上金叉做多 (前50池)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -64,7 +64,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn daily" id="btnDaily" onclick="buildPool()">📅 扫描日线 (已金叉建池，只需扫一次)</button>
+<button class="btn daily" id="btnDaily" onclick="buildPool()">📅 扫描日线 (前50池，只需扫一次)</button>
 <button class="btn scan15" id="btnScan15" onclick="scanPool15mBtn()">🔍 扫描池内15m马上金叉 (前五打分)</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
 
@@ -85,6 +85,8 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 <script>
 const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
+
+const TOP_N = 50; // 只搜前50
 
 let isRunning = false;
 let timer15m = null;
@@ -115,7 +117,6 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 日线：只保留已金叉（EMA5>EMA20），并计算金叉发生距今天数
 function calcDailyState(closes) {
   if (closes.length < 25) return null;
   const ema5 = calcEMA(closes, 5);
@@ -124,9 +125,8 @@ function calcDailyState(closes) {
   if (ema5[n-1] === undefined || ema20[n-1] === undefined) return null;
 
   const gapLast = ema5[n-1] - ema20[n-1];
-  if (gapLast <= 0) return null; // 未金叉，直接过滤
+  if (gapLast <= 0) return null;
 
-  // 从当前往前找，找到 gap 由负转正的那根（金叉发生位置）
   let crossIdx = n - 1;
   for (let i = n - 1; i >= 1; i--) {
     if (ema5[i] === undefined || ema20[i] === undefined) break;
@@ -136,10 +136,9 @@ function calcDailyState(closes) {
       crossIdx = i;
       break;
     }
-    // 如果一直没找到（数据不够），就用当前索引
     if (i === 1) crossIdx = n - 1;
   }
-  const daysSinceCross = n - 1 - crossIdx; // 距今几根日线（0=今天刚金叉）
+  const daysSinceCross = n - 1 - crossIdx;
 
   return { isGolden: true, gapLast, daysSinceCross, crossIdx };
 }
@@ -200,7 +199,6 @@ const asyncPool = async (limit, array, iterFn) => {
     return Promise.all(ret);
 };
 
-// 不接飞刀：最近几根15m不能是连续大跌
 function isFallingKnife(k15, n) {
   if (n < 5) return true;
   const c3 = k15.c[n-1], c0 = k15.c[n-4];
@@ -215,7 +213,6 @@ function isFallingKnife(k15, n) {
   return false;
 }
 
-// 综合打分：流动性 + 做多几率 + 日线新鲜度
 function scoreCandidate(k15, n15, daysSinceCross, liqScore) {
   const ema5 = calcEMA(k15.c, 5);
   const ema20 = calcEMA(k15.c, 20);
@@ -223,7 +220,6 @@ function scoreCandidate(k15, n15, daysSinceCross, liqScore) {
   const gapPrev = ema5[n15-2] - ema20[n15-2];
   const gapImprove = gapPrev !== 0 ? (gapLast - gapPrev) / Math.abs(gapPrev) : 0;
 
-  // 价格位置
   const recentHigh = Math.max(...k15.h.slice(-50));
   const recentLow = Math.min(...k15.l.slice(-50));
   const pos = recentHigh > recentLow ? (k15.c[n15-1] - recentLow) / (recentHigh - recentLow) : 0.5;
@@ -232,7 +228,6 @@ function scoreCandidate(k15, n15, daysSinceCross, liqScore) {
   else if (pos > 0.6 && pos <= 0.8) posScore = 10;
   else posScore = 5;
 
-  // 日线新鲜度加分：刚金叉(0天)加30，1天加25，2天加20...超过10天加5
   let freshScore = 0;
   if (daysSinceCross === 0) freshScore = 30;
   else if (daysSinceCross === 1) freshScore = 25;
@@ -242,21 +237,19 @@ function scoreCandidate(k15, n15, daysSinceCross, liqScore) {
   else if (daysSinceCross <= 10) freshScore = 8;
   else freshScore = 5;
 
-  // 做多几率总分（0-100）
   const probScore = Math.min(100, Math.max(0,
     Math.min(40, gapImprove * 100) + posScore + freshScore
   ));
 
-  // 综合分 = 流动性*0.35 + 做多几率*0.65
   const total = liqScore * 0.35 + probScore * 0.65;
   return { liqScore, probScore, total, pos, freshScore };
 }
 
-// 独立按钮：扫描日线建池（只保留已金叉）
+// 扫描日线建池（前50）
 async function buildPool() {
   $('btnDaily').disabled = true;
   $('btnDaily').innerText = '⏳ 日线扫描中...';
-  $('statusText').innerText = "获取前200成交额榜单...";
+  $('statusText').innerText = "获取前50成交额榜单...";
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
   $('errorBox').style.display = 'none';
@@ -272,17 +265,17 @@ async function buildPool() {
         return volB - volA;
     });
 
-    const top200 = usdtList.slice(0, 200).map(t => t.instId.split('-')[0]);
+    const topList = usdtList.slice(0, TOP_N).map(t => t.instId.split('-')[0]);
     let done = 0;
     const newPool = [];
 
-    $('statusText').innerText = "日线筛选：EMA5 已上穿 EMA20（已金叉）...";
+    $('statusText').innerText = `前${TOP_N}日线筛选：EMA5 已上穿 EMA20...`;
 
-    await asyncPool(12, top200, async (base) => {
+    await asyncPool(12, topList, async (base) => {
       const instId = `${base}-USDT-SWAP`;
       const kr1d = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1D&limit=50`);
       done++;
-      $('progressBar').style.width = `${Math.round((done/200)*100)}%`;
+      $('progressBar').style.width = `${Math.round((done/TOP_N)*100)}%`;
 
       if (kr1d.err || !kr1d.data || kr1d.data.length < 25) return;
       const k1d = parseK(kr1d.data);
@@ -311,7 +304,7 @@ async function buildPool() {
       $('btnPoolToggle').innerText = '收起';
     }
 
-    $('statusText').innerText = `日线建池完成：${pool.length} 个已金叉标的`;
+    $('statusText').innerText = `日线建池完成：前${TOP_N}中 ${pool.length} 个已金叉标的`;
     $('progressWrap').style.display = 'none';
 
   } catch (e) {
@@ -321,10 +314,10 @@ async function buildPool() {
   }
 
   $('btnDaily').disabled = false;
-  $('btnDaily').innerText = '📅 扫描日线 (已金叉建池，只需扫一次)';
+  $('btnDaily').innerText = '📅 扫描日线 (前50池，只需扫一次)';
 }
 
-// 独立按钮：扫描池内15m马上金叉，打分排序取前五
+// 扫描池内15m马上金叉，打分取前五
 async function scanPool15mBtn() {
   if (pool.length === 0) {
     $('statusText').innerText = "标的池为空，请先扫描日线";
@@ -339,7 +332,7 @@ async function scanPool15mBtn() {
   $('resultsContainer').innerHTML = '';
   $('resultTitle').style.display = 'none';
 
-  // 获取24h成交额用于流动性评分
+  // 流动性评分（用前50成交额榜）
   const tickerRes = await fetchOKX('/api/v5/market/tickers?instType=SWAP');
   const volMap = {};
   let maxVol = 1;
