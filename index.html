@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H均线发散 + 15m即将交叉 (顺大顺小)</title>
+<title>4H均线发散 + 15m刚交叉 + K线确认 (顺大顺小)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H均线发散 + 15m即将交叉 (顺大顺小)</h2>
+<h2>⚡ 4H均线发散 + 15m刚交叉 + K线确认</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -61,7 +61,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 4H向上发散 + 15m即将金叉</div>
+  <div class="crown L">🟢 4H向上发散 + 15m刚金叉 + 阳线企稳</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -78,7 +78,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 4H向下发散 + 15m即将死叉</div>
+  <div class="crown S">🔴 4H向下发散 + 15m刚死叉 + 阴线确认</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -112,7 +112,7 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 均线状态分析
+// 均线状态分析（增强：返回刚交叉标记）
 function calcMAState(closes) {
   if (closes.length < 25) return null;
   const ema5 = calcEMA(closes, 5);
@@ -137,18 +137,18 @@ function calcMAState(closes) {
   // 向下发散：EMA5<EMA20 且 gap 负向扩大
   const bearishDiverging = isDead && gapLast < gapPrev;
 
-  // 即将金叉：当前死叉（EMA5<EMA20），但 gap 收窄（负值变小，向0靠近）
-  const approachingGolden = isDead && gapLast > gapPrev;
-  // 即将死叉：当前金叉（EMA5>EMA20），但 gap 收窄（正值变小，向0靠近）
-  const approachingDead = isGolden && gapLast < gapPrev;
+  // 刚刚金叉：前一根是死叉(gapPrev<0)，当前是金叉(gapLast>0)
+  const justGolden = (gapPrev < 0) && (gapLast > 0);
+  // 刚刚死叉：前一根是金叉(gapPrev>0)，当前是死叉(gapLast<0)
+  const justDead = (gapPrev > 0) && (gapLast < 0);
 
   return {
     isGoldenCross: isGolden,
     isDeadCross: isDead,
     bullishDiverging,
     bearishDiverging,
-    approachingGolden,
-    approachingDead,
+    justGolden,
+    justDead,
     gapLast, gapPrev, gapPrev2
   };
 }
@@ -218,7 +218,7 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    $('statusText').innerText = "顺大顺小扫描中...";
+    $('statusText').innerText = "顺大顺小 + K线确认扫描中...";
 
     await asyncPool(12, top200, async (base) => {
         const instId = `${base}-USDT-SWAP`;
@@ -246,19 +246,25 @@ async function startScan() {
         const ma15 = calcMAState(k15.c);
         if (!ma4 || !ma15) return;
 
+        // 当前15m K线收盘价与开盘价（用于判断阳线/阴线）
+        const lastOpen = k15.o[n15-1];
+        const lastClose = k15.c[n15-1];
+        const isBullCandle = lastClose > lastOpen;  // 阳线
+        const isBearCandle = lastClose < lastOpen;  // 阴线
+
         let dir = null;
         let desc = '';
 
-        // === 做多：4H向上发散，15m即将金叉 ===
-        if (ma4.bullishDiverging && ma15.approachingGolden) {
+        // === 做多：4H向上发散，15m刚刚金叉，且收出阳线企稳 ===
+        if (ma4.bullishDiverging && ma15.justGolden && isBullCandle) {
             dir = 'LONG';
-            desc = `4H EMA5 在 EMA20 上方且 gap 扩大（向上发散），15m EMA5 仍低于 EMA20 但 gap 收窄（即将金叉），顺大势找小周期拐点进场做多。`;
+            desc = `4H EMA5 在 EMA20 上方且 gap 扩大（向上发散），15m EMA5 刚刚上穿 EMA20（金叉），且当前15m收出阳线（收盘>开盘，企稳信号），顺大势进场做多。`;
         }
 
-        // === 做空：4H向下发散，15m即将死叉 ===
-        if (ma4.bearishDiverging && ma15.approachingDead) {
+        // === 做空：4H向下发散，15m刚刚死叉，且收出阴线确认 ===
+        if (ma4.bearishDiverging && ma15.justDead && isBearCandle) {
             dir = 'SHORT';
-            desc = `4H EMA5 在 EMA20 下方且 gap 负向扩大（向下发散），15m EMA5 仍高于 EMA20 但 gap 收窄（即将死叉），顺大势找小周期拐点进场做空。`;
+            desc = `4H EMA5 在 EMA20 下方且 gap 负向扩大（向下发散），15m EMA5 刚刚下穿 EMA20（死叉），且当前15m收出阴线（收盘<开盘，确认信号），顺大势进场做空。`;
         }
 
         if (dir) {
