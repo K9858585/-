@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H均线发散 + 15m金叉/死叉 (顺大顺小)</title>
+<title>4H均线发散 + 5m金叉/死叉 (顺大顺小)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -47,7 +47,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H均线发散 + 15m金叉/死叉 (顺大顺小)</h2>
+<h2>⚡ 4H均线发散 + 5m金叉/死叉 (顺大顺小)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -56,12 +56,12 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
 <button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (趋势+交叉)</button>
-<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
+<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 5m 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
 <div id="cardLong" class="card L">
-  <div class="crown L">🟢 4H向上发散 + 15m金叉(即将/刚形成)</div>
+  <div class="crown L">🟢 4H向上发散 + 5m金叉(即将/刚形成)</div>
   <div class="coin-head">
     <div class="coin-name" id="longCoin">--</div>
     <div class="coin-dir L">LONG</div>
@@ -78,7 +78,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </div>
 
 <div id="cardShort" class="card S">
-  <div class="crown S">🔴 4H向下发散 + 15m死叉(即将/刚形成)</div>
+  <div class="crown S">🔴 4H向下发散 + 5m死叉(即将/刚形成)</div>
   <div class="coin-head">
     <div class="coin-name" id="shortCoin">--</div>
     <div class="coin-dir S">SHORT</div>
@@ -99,7 +99,7 @@ const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
 
 let isRunning = false;
-let timer15m = null;
+let timer5m = null;
 
 function calcEMA(closes, period){
   if(closes.length<period) return [];
@@ -138,14 +138,13 @@ function calcMAState(closes) {
   // 刚刚死叉：前一根金叉，当前死叉
   const justDead = (gapPrev > 0) && (gapLast < 0);
 
-  // 即将金叉：当前死叉，但 gap 正在收窄（负值向0靠近），且收窄速度在加快或持续
+  // 即将金叉：当前死叉，但 gap 正在收窄（负值向0靠近）
   const approachingGolden = isDead && (gapLast > gapPrev) && (gapLast < 0);
   // 即将死叉：当前金叉，但 gap 正在收窄（正值向0靠近）
   const approachingDead = isGolden && (gapLast < gapPrev) && (gapLast > 0);
 
-  // 综合：金叉信号 = 刚刚金叉 或 即将金叉
+  // 综合信号
   const goldenSignal = justGolden || approachingGolden;
-  // 死叉信号 = 刚刚死叉 或 即将死叉
   const deadSignal = justDead || approachingDead;
 
   return {
@@ -228,66 +227,66 @@ async function startScan() {
         return Promise.all(ret);
     };
 
-    $('statusText').innerText = "顺大顺小 + 15m金叉/死叉扫描中...";
+    $('statusText').innerText = "顺大顺小 + 5m金叉/死叉扫描中...";
 
     await asyncPool(12, top200, async (base) => {
         const instId = `${base}-USDT-SWAP`;
         
-        const [kr4, kr15] = await Promise.all([
+        const [kr4, kr5] = await Promise.all([
             fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=50`),
-            fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`)
+            fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=5m&limit=50`)
         ]);
         
         done++;
         $('progressBar').style.width = `${Math.round((done/200)*100)}%`;
 
-        if (kr4.err || kr15.err || !kr4.data || !kr15.data) {
+        if (kr4.err || kr5.err || !kr4.data || !kr5.data) {
             fail++; return;
         }
-        if (kr4.data.length < 25 || kr15.data.length < 25) {
+        if (kr4.data.length < 25 || kr5.data.length < 25) {
             fail++; return;
         }
 
         const k4 = parseK(kr4.data);
-        const k15 = parseK(kr15.data);
-        const n15 = k15.c.length;
+        const k5 = parseK(kr5.data);
+        const n5 = k5.c.length;
 
         const ma4 = calcMAState(k4.c);
-        const ma15 = calcMAState(k15.c);
-        if (!ma4 || !ma15) return;
+        const ma5 = calcMAState(k5.c);
+        if (!ma4 || !ma5) return;
 
         let dir = null;
         let desc = '';
 
-        // 做多：4H向上发散，15m金叉（即将或刚刚）
-        if (ma4.bullishDiverging && ma15.goldenSignal) {
+        // 做多：4H向上发散，5m金叉（即将或刚刚）
+        if (ma4.bullishDiverging && ma5.goldenSignal) {
             dir = 'LONG';
-            const type = ma15.justGolden ? '刚刚金叉' : '即将金叉';
-            desc = `4H EMA5 在 EMA20 上方且 gap 扩大（向上发散），15m EMA5 出现${type}信号，顺大势进场做多。`;
+            const type = ma5.justGolden ? '刚刚金叉' : '即将金叉';
+            desc = `4H EMA5 在 EMA20 上方且 gap 扩大（向上发散），5m EMA5 出现${type}信号，顺大势进场做多。`;
         }
 
-        // 做空：4H向下发散，15m死叉（即将或刚刚）
-        if (ma4.bearishDiverging && ma15.deadSignal) {
+        // 做空：4H向下发散，5m死叉（即将或刚刚）
+        if (ma4.bearishDiverging && ma5.deadSignal) {
             dir = 'SHORT';
-            const type = ma15.justDead ? '刚刚死叉' : '即将死叉';
-            desc = `4H EMA5 在 EMA20 下方且 gap 负向扩大（向下发散），15m EMA5 出现${type}信号，顺大势进场做空。`;
+            const type = ma5.justDead ? '刚刚死叉' : '即将死叉';
+            desc = `4H EMA5 在 EMA20 下方且 gap 负向扩大（向下发散），5m EMA5 出现${type}信号，顺大势进场做空。`;
         }
 
         if (dir) {
-            const entry = k15.c[n15-1];
+            const entry = k5.c[n5-1];
             let sl = 0, tp = 0, risk = 0;
 
             if (dir === 'LONG') {
-                sl = k15.l[n15-1] * 0.998; 
+                sl = k5.l[n5-1] * 0.998; 
                 risk = entry - sl;
-                let prevHigh = Math.max(...k15.h.slice(-50, -1));
+                let prevHigh = Math.max(...k5.h.slice(-50, -1));
                 tp = prevHigh;
                 if (tp - entry < risk * 3) tp = entry + risk * 3;
                 longCandidates.push({ base, entry, sl, tp, risk, desc });
             } else {
-                sl = k15.h[n15-1] * 1.002;
+                sl = k5.h[n5-1] * 1.002;
                 risk = sl - entry;
-                let prevLow = Math.min(...k15.l.slice(-50, -1));
+                let prevLow = Math.min(...k5.l.slice(-50, -1));
                 tp = prevLow;
                 if (entry - tp < risk * 3) tp = entry - risk * 3;
                 shortCandidates.push({ base, entry, sl, tp, risk, desc });
@@ -346,8 +345,8 @@ function toggleAuto() {
   const btn = $('btnAuto');
   if (isRunning) {
       isRunning = false;
-      clearInterval(timer15m);
-      btn.innerText = '⏱️ 开启 15m 自动巡航';
+      clearInterval(timer5m);
+      btn.innerText = '⏱️ 开启 5m 自动巡航';
       btn.classList.remove('stop');
       $('statusText').innerText = "自动巡航已停止";
       return;
@@ -358,7 +357,7 @@ function toggleAuto() {
   btn.classList.add('stop');
 
   startScan();
-  timer15m = setInterval(() => { startScan(); }, 15 * 60000);
+  timer5m = setInterval(() => { startScan(); }, 5 * 60000);
 }
 
 $('btnScan').onclick = startScan;
