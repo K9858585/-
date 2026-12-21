@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H完美发散池 + 1H金叉/死叉企稳</title>
+<title>4H完美发散池 + 1H EMA30/128 金叉/死叉企稳</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -50,7 +50,6 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .section-title{font-size:14px;color:#ff9f0a;font-weight:700;margin:15px 0 10px;}
 .count-badge{font-size:12px;color:#8b949e;font-weight:400;margin-left:8px;}
 
-/* 池子面板 */
 .pool-box{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:14px;margin-bottom:15px;display:none;}
 .pool-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
 .pool-header h3{margin:0;font-size:14px;color:#3fb950;}
@@ -61,7 +60,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H完美发散池 + 1H金叉/死叉企稳</h2>
+<h2>⚡ 4H完美发散池 + 1H EMA30/128 金叉/死叉企稳</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -71,12 +70,11 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
 <button class="btn scan4h" id="btnScan4h" onclick="buildPool()">📅 扫描4H完美发散 (建池，只需扫一次)</button>
-<button class="btn scan1h" id="btnScan1h" onclick="scanPool1hBtn()">🔍 扫描池内1H金叉/死叉企稳 (全部列出)</button>
+<button class="btn scan1h" id="btnScan1h" onclick="scanPool1hBtn()">🔍 扫描池内1H EMA30/128 金叉/死叉企稳</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 1H 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
-<!-- 4H标的池展示区 -->
 <div id="poolBox" class="pool-box">
   <div class="pool-header">
     <h3>📦 4H完美发散标的池 (<span id="poolCountInner">0</span> 个)</h3>
@@ -85,7 +83,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
   <div class="pool-list" id="poolList"></div>
 </div>
 
-<div class="section-title" id="resultTitle" style="display:none;">🏆 1H金叉/死叉企稳 <span class="count-badge" id="countBadge"></span></div>
+<div class="section-title" id="resultTitle" style="display:none;">🏆 1H EMA30/128 金叉/死叉企稳 <span class="count-badge" id="countBadge"></span></div>
 <div id="resultsContainer"></div>
 
 <script>
@@ -97,7 +95,7 @@ const MIN_BARS_SINCE_CROSS = 10;
 
 let isRunning = false;
 let timer1h = null;
-let pool = []; // { base, dir: 'LONG'|'SHORT', barsSinceCross, ... }
+let pool = [];
 let poolCollapsed = false;
 
 function togglePool() {
@@ -176,17 +174,17 @@ function calc4hCrossAndDiverge(closes, opens, highs, lows) {
   return { crossType, crossIdx, barsSinceCross, gapLast, divergeStrength };
 }
 
-// 1H：金叉企稳 或 死叉企稳（刚刚交叉 + 当前K线确认）
+// 1H：EMA30/128 金叉企稳 或 死叉企稳
 function calc1hCrossStable(closes, opens) {
-  if (closes.length < 25) return null;
-  const ema5 = calcEMA(closes, 5);
-  const ema20 = calcEMA(closes, 20);
+  if (closes.length < 130) return null; // 需要至少130根1H（EMA128 + 2）
+  const ema30 = calcEMA(closes, 30);
+  const ema128 = calcEMA(closes, 128);
   const n = closes.length;
-  if (ema5[n-1] === undefined || ema20[n-1] === undefined) return null;
-  if (ema5[n-2] === undefined || ema20[n-2] === undefined) return null;
+  if (ema30[n-1] === undefined || ema128[n-1] === undefined) return null;
+  if (ema30[n-2] === undefined || ema128[n-2] === undefined) return null;
 
-  const gapLast = ema5[n-1] - ema20[n-1];
-  const gapPrev = ema5[n-2] - ema20[n-2];
+  const gapLast = ema30[n-1] - ema128[n-1];
+  const gapPrev = ema30[n-2] - ema128[n-2];
 
   const justGolden = (gapPrev < 0) && (gapLast > 0);
   const justDead = (gapPrev > 0) && (gapLast < 0);
@@ -349,7 +347,7 @@ async function buildPool() {
   $('btnScan4h').innerText = '📅 扫描4H完美发散 (建池，只需扫一次)';
 }
 
-// 第二步：池内1H金叉/死叉企稳
+// 第二步：池内1H EMA30/128 金叉/死叉企稳
 async function scanPool1hBtn() {
   if (pool.length === 0) {
     $('statusText').innerText = "标的池为空，请先扫描4H";
@@ -358,7 +356,7 @@ async function scanPool1hBtn() {
 
   $('btnScan1h').disabled = true;
   $('btnScan1h').innerText = '⏳ 1H扫描中...';
-  $('statusText').innerText = `扫描池内 ${pool.length} 个币种的1H金叉/死叉企稳...`;
+  $('statusText').innerText = `扫描池内 ${pool.length} 个币种的1H EMA30/128 金叉/死叉企稳...`;
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
   $('resultsContainer').innerHTML = '';
@@ -370,11 +368,12 @@ async function scanPool1hBtn() {
   await asyncPool(12, pool, async (item) => {
     const base = item.base;
     const instId = `${base}-USDT-SWAP`;
-    const kr1h = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=50`);
+    // 1H EMA128 需要至少130根，拉200根
+    const kr1h = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=200`);
     done++;
     $('progressBar').style.width = `${Math.round((done/pool.length)*100)}%`;
 
-    if (kr1h.err || !kr1h.data || kr1h.data.length < 25) return;
+    if (kr1h.err || !kr1h.data || kr1h.data.length < 130) return;
     const k1h = parseK(kr1h.data);
     const n1h = k1h.c.length;
     const st = calc1hCrossStable(k1h.c, k1h.o);
@@ -407,7 +406,7 @@ async function scanPool1hBtn() {
       entry, sl, tp, risk,
       barsSinceCross: item.barsSinceCross,
       liqScore: item.liqScore,
-      desc: `4H池：${item.dir === 'LONG' ? '完美向上发散' : '完美向下发散'}（交叉后${item.barsSinceCross}根）；1H ${dirLabel}+${stableLabel}，顺势进场。`
+      desc: `4H池：${item.dir === 'LONG' ? '完美向上发散' : '完美向下发散'}（交叉后${item.barsSinceCross}根）；1H EMA30/128 ${dirLabel}+${stableLabel}，顺势进场。`
     });
   });
 
@@ -446,11 +445,11 @@ async function scanPool1hBtn() {
   } else {
     $('resultTitle').style.display = 'block';
     $('countBadge').innerText = '共 0 个';
-    $('resultsContainer').innerHTML = `<div style="padding:20px;text-align:center;color:#8b949e;">池内暂无符合条件的1H金叉/死叉企稳信号。</div>`;
+    $('resultsContainer').innerHTML = `<div style="padding:20px;text-align:center;color:#8b949e;">池内暂无符合条件的1H EMA30/128 金叉/死叉企稳信号。</div>`;
   }
 
   $('btnScan1h').disabled = false;
-  $('btnScan1h').innerText = '🔍 扫描池内1H金叉/死叉企稳 (全部列出)';
+  $('btnScan1h').innerText = '🔍 扫描池内1H EMA30/128 金叉/死叉企稳';
 }
 
 function toggleAuto() {
@@ -479,7 +478,7 @@ function toggleAuto() {
     } else {
       scanPool1hBtn();
     }
-  }, 60 * 60000); // 1小时一次
+  }, 60 * 60000);
 }
 
 $('btnScan4h').onclick = buildPool;
