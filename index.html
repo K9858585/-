@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>日线池 + 1H即将/刚金叉 + 15m回调进场</title>
+<title>4H EMA8/128 刚刚金叉/死叉 (前200池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -11,9 +11,6 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .btn{display:block;width:100%;padding:15px;margin-bottom:10px;border-radius:10px;border:none;font-size:16px;font-weight:700;cursor:pointer;transition:opacity 0.2s;background:#ff9f0a;color:#000;box-shadow:0 4px 15px rgba(255,159,10,0.3)}
 .btn:active{opacity:0.7}
 .btn.stop{background:#f85149;color:#fff}
-.btn.small{padding:8px 14px;font-size:13px;width:auto;display:inline-block;margin:0;}
-.btn.daily{background:#1f6feb;color:#fff;}
-.btn.scan1h{background:#3fb950;color:#000;}
 .sp{display:inline-block;width:16px;height:16px;border:2px solid #30363d;border-top-color:#ff9f0a;border-radius:50%;animation:r .8s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes r{to{transform:rotate(360deg)}}
 
@@ -26,11 +23,15 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 .card{background:#161b22;border:2px solid #30363d;border-radius:14px;padding:16px;margin-bottom:12px;position:relative;box-shadow:0 0 25px rgba(255,159,10,0.15);animation:pop 0.3s ease-out;}
 .card.L{border-color:#3fb950;}
+.card.S{border-color:#f85149;}
 @keyframes pop { 0%{transform:scale(0.95);opacity:0} 100%{transform:scale(1);opacity:1} }
 
 .coin-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px dashed #30363d;padding-bottom:10px;}
 .coin-name{font-size:22px;font-weight:900;color:#fff;}
 .coin-rank{font-size:12px;color:#ff9f0a;font-weight:700;margin-right:6px;}
+.coin-dir{font-size:13px;font-weight:700;padding:3px 10px;border-radius:6px;}
+.coin-dir.L{color:#3fb950;background:rgba(63,185,80,.15);border:1px solid #3fb950;}
+.coin-dir.S{color:#f85149;background:rgba(248,81,73,.15);border:1px solid #f85149;}
 .coin-score{font-size:12px;color:#3fb950;font-weight:700;text-align:right;line-height:1.4;}
 .coin-extra{font-size:11px;color:#8b949e;font-weight:400;}
 
@@ -43,67 +44,35 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .reason{background:#0d1117;padding:10px;border-radius:8px;border:1px solid #30363d;font-size:12px;line-height:1.5;color:#c9d1d9;}
 .reason b{color:#fff;}
 
-.pool-box{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:14px;margin-bottom:15px;display:none;}
-.pool-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
-.pool-header h3{margin:0;font-size:14px;color:#3fb950;}
-.pool-list{display:flex;flex-wrap:wrap;gap:6px;}
-.pool-tag{background:#1e2532;border:1px solid #3fb950;color:#3fb950;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:700;font-family:monospace;}
-.pool-tag.fresh{color:#ff9f0a;border-color:#ff9f0a;background:rgba(255,159,10,.1);}
-
 .section-title{font-size:14px;color:#ff9f0a;font-weight:700;margin:15px 0 10px;display:none;}
 </style>
 </head>
 <body>
 
-<h2>⚡ 日线池 + 1H即将/刚金叉 + 15m回调进场</h2>
+<h2>⚡ 4H EMA8/128 刚刚金叉/死叉 (前200池)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
-    <div>标的池：<span id="poolCount">0</span> 个</div>
 </div>
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn daily" id="btnDaily" onclick="buildPool()">📅 扫描日线 (前50池，只需扫一次)</button>
-<button class="btn scan1h" id="btnScan1h" onclick="scanPool1hBtn()">🔍 扫描池内1H金叉 + 15m回调 (前五打分)</button>
-<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (4H刚刚交叉)</button>
+<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 4H 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
-<div id="poolBox" class="pool-box">
-  <div class="pool-header">
-    <h3>📦 日线已金叉标的池 (<span id="poolCountInner">0</span> 个)</h3>
-    <button class="btn small" id="btnPoolToggle" onclick="togglePool()" style="background:#21262d;color:#3fb950;border:1px solid #3fb950;">收起</button>
-  </div>
-  <div class="pool-list" id="poolList"></div>
-</div>
-
-<div class="section-title" id="resultTitle">🏆 1H即将/刚金叉 + 15m回调进场 · 前五名</div>
+<div class="section-title" id="resultTitle">🏆 4H EMA8/128 刚刚交叉 · 前五名</div>
 <div id="resultsContainer"></div>
 
 <script>
 const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
 
-const TOP_N = 50;
+const TOP_N = 200;
 
 let isRunning = false;
-let timer15m = null;
-let pool = [];
-let poolCollapsed = false;
-
-function togglePool() {
-  poolCollapsed = !poolCollapsed;
-  const list = $('poolList');
-  const btn = $('btnPoolToggle');
-  if (poolCollapsed) {
-    list.style.display = 'none';
-    btn.innerText = '展开';
-  } else {
-    list.style.display = 'flex';
-    btn.innerText = '收起';
-  }
-}
+let timer4h = null;
 
 function calcEMA(closes, period){
   if(closes.length<period) return [];
@@ -116,75 +85,27 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 日线：已金叉（EMA5>EMA20）
-function calcDailyState(closes) {
-  if (closes.length < 25) return null;
-  const ema5 = calcEMA(closes, 5);
-  const ema20 = calcEMA(closes, 20);
+// 4H EMA8/128：刚刚金叉 / 刚刚死叉
+function calc4hCross(closes) {
+  if (closes.length < 130) return null; // 需要至少130根4H数据（EMA128 + 2根）
+  const ema8 = calcEMA(closes, 8);
+  const ema128 = calcEMA(closes, 128);
   const n = closes.length;
-  if (ema5[n-1] === undefined || ema20[n-1] === undefined) return null;
+  if (ema8[n-1] === undefined || ema128[n-1] === undefined) return null;
+  if (ema8[n-2] === undefined || ema128[n-2] === undefined) return null;
 
-  const gapLast = ema5[n-1] - ema20[n-1];
-  if (gapLast <= 0) return null;
-
-  let crossIdx = n - 1;
-  for (let i = n - 1; i >= 1; i--) {
-    if (ema5[i] === undefined || ema20[i] === undefined) break;
-    const g = ema5[i] - ema20[i];
-    const gPrev = ema5[i-1] - ema20[i-1];
-    if (g > 0 && gPrev <= 0) {
-      crossIdx = i;
-      break;
-    }
-    if (i === 1) crossIdx = n - 1;
-  }
-  const daysSinceCross = n - 1 - crossIdx;
-
-  return { isGolden: true, gapLast, daysSinceCross, crossIdx };
-}
-
-// 1H：即将金叉 或 刚刚金叉
-function calc1hState(closes) {
-  if (closes.length < 25) return null;
-  const ema5 = calcEMA(closes, 5);
-  const ema20 = calcEMA(closes, 20);
-  const n = closes.length;
-  if (ema5[n-1] === undefined || ema20[n-1] === undefined) return null;
-  if (ema5[n-2] === undefined || ema20[n-2] === undefined) return null;
-
-  const gapLast = ema5[n-1] - ema20[n-1];
-  const gapPrev = ema5[n-2] - ema20[n-2];
+  const gapLast = ema8[n-1] - ema128[n-1];
+  const gapPrev = ema8[n-2] - ema128[n-2];
 
   const isGolden = gapLast > 0;
   const isDead = gapLast < 0;
 
   // 刚刚金叉：前一根死叉，当前金叉
   const justGolden = (gapPrev < 0) && (gapLast > 0);
-  // 即将金叉：当前死叉，gap收窄（负值向0靠近）
-  const approachingGolden = isDead && (gapLast > gapPrev);
+  // 刚刚死叉：前一根金叉，当前死叉
+  const justDead = (gapPrev > 0) && (gapLast < 0);
 
-  // 综合金叉信号
-  const goldenSignal = justGolden || approachingGolden;
-
-  return { justGolden, approachingGolden, goldenSignal, gapLast, gapPrev, isGolden, isDead };
-}
-
-// 15分钟：回调进场（EMA5在EMA20下方，但gap收窄，或已开始拐头）
-function calc15mPullback(closes) {
-  if (closes.length < 25) return null;
-  const ema5 = calcEMA(closes, 5);
-  const ema20 = calcEMA(closes, 20);
-  const n = closes.length;
-  if (ema5[n-1] === undefined || ema20[n-1] === undefined) return null;
-  if (ema5[n-2] === undefined || ema20[n-2] === undefined) return null;
-
-  const gapLast = ema5[n-1] - ema20[n-1];
-  const gapPrev = ema5[n-2] - ema20[n-2];
-
-  // 回调：EMA5仍在EMA20下方（死叉状态），但gap在收窄（向0靠近）
-  const pullback = (gapLast < 0) && (gapLast > gapPrev);
-
-  return { pullback, gapLast, gapPrev };
+  return { justGolden, justDead, gapLast, gapPrev, isGolden, isDead };
 }
 
 async function fetchOKX(path){
@@ -226,66 +147,36 @@ const asyncPool = async (limit, array, iterFn) => {
     return Promise.all(ret);
 };
 
-function isFallingKnife(k15, n) {
-  if (n < 5) return true;
-  const c3 = k15.c[n-1], c0 = k15.c[n-4];
-  const drop3 = (c0 - c3) / c0;
-  if (drop3 > 0.03) return true;
-  let consecDown = 0;
-  for (let i = n-1; i >= n-5 && i >= 0; i--) {
-    if (k15.c[i] < k15.o[i]) consecDown++;
-    else break;
-  }
-  if (consecDown >= 3) return true;
-  return false;
+// 打分：流动性 + 交叉强度
+function scoreCandidate(k4, n4, crossState, liqScore) {
+  const ema8 = calcEMA(k4.c, 8);
+  const ema128 = calcEMA(k4.c, 128);
+  const gapLast = ema8[n4-1] - ema128[n4-1];
+  const gapPrev = ema8[n4-2] - ema128[n4-2];
+  const gapChange = Math.abs(gapLast - gapPrev);
+
+  // 交叉强度：gap变化越大，交叉越有力
+  const crossStrength = Math.min(100, gapChange / Math.abs(gapPrev || 1) * 100);
+
+  // 价格位置：当前收盘在最近50根4H高低区间的位置
+  const recentHigh = Math.max(...k4.h.slice(-50));
+  const recentLow = Math.min(...k4.l.slice(-50));
+  const pos = recentHigh > recentLow ? (k4.c[n4-1] - recentLow) / (recentHigh - recentLow) : 0.5;
+
+  // 综合分
+  const total = liqScore * 0.4 + crossStrength * 0.6;
+  return { liqScore, crossStrength, total, pos };
 }
 
-// 打分：流动性 + 1H信号强度 + 15m回调质量 + 日线新鲜度
-function scoreCandidate(k15, n15, daysSinceCross, liqScore, h1State) {
-  const ema5 = calcEMA(k15.c, 5);
-  const ema20 = calcEMA(k15.c, 20);
-  const gapLast = ema5[n15-1] - ema20[n15-1];
-  const gapPrev = ema5[n15-2] - ema20[n15-2];
-  const gapImprove = gapPrev !== 0 ? (gapLast - gapPrev) / Math.abs(gapPrev) : 0;
-
-  // 15m回调质量：gap收窄幅度越大越好（但不要已经金叉）
-  let pullbackScore = Math.min(30, Math.max(0, gapImprove * 100));
-
-  // 1H信号强度：刚刚金叉 > 即将金叉
-  let h1Score = h1State.justGolden ? 25 : 15;
-
-  // 日线新鲜度
-  let freshScore = 0;
-  if (daysSinceCross === 0) freshScore = 30;
-  else if (daysSinceCross === 1) freshScore = 25;
-  else if (daysSinceCross === 2) freshScore = 20;
-  else if (daysSinceCross === 3) freshScore = 16;
-  else if (daysSinceCross <= 5) freshScore = 12;
-  else if (daysSinceCross <= 10) freshScore = 8;
-  else freshScore = 5;
-
-  // 价格位置
-  const recentHigh = Math.max(...k15.h.slice(-50));
-  const recentLow = Math.min(...k15.l.slice(-50));
-  const pos = recentHigh > recentLow ? (k15.c[n15-1] - recentLow) / (recentHigh - recentLow) : 0.5;
-  let posScore = 0;
-  if (pos >= 0.2 && pos <= 0.6) posScore = 20;
-  else if (pos > 0.6 && pos <= 0.8) posScore = 10;
-  else posScore = 5;
-
-  const probScore = Math.min(100, Math.max(0, pullbackScore + h1Score + freshScore + posScore));
-  const total = liqScore * 0.35 + probScore * 0.65;
-  return { liqScore, probScore, total, pos, freshScore, h1Score, pullbackScore };
-}
-
-// 日线建池（前50，只保留已金叉）
-async function buildPool() {
-  $('btnDaily').disabled = true;
-  $('btnDaily').innerText = '⏳ 日线扫描中...';
-  $('statusText').innerText = "获取前50成交额榜单...";
+async function startScan() {
+  $('btnScan').disabled = true;
+  $('btnScan').innerText = '⏳ 扫描中...';
+  $('statusText').innerText = "获取前200成交额榜单...";
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
   $('errorBox').style.display = 'none';
+  $('resultsContainer').innerHTML = '';
+  $('resultTitle').style.display = 'none';
 
   try {
     const tickerRes = await fetchOKX('/api/v5/market/tickers?instType=SWAP');
@@ -299,190 +190,123 @@ async function buildPool() {
     });
 
     const topList = usdtList.slice(0, TOP_N).map(t => t.instId.split('-')[0]);
-    let done = 0;
-    const newPool = [];
 
-    $('statusText').innerText = `前${TOP_N}日线筛选：EMA5 已上穿 EMA20...`;
+    // 流动性评分
+    const volMap = {};
+    let maxVol = 1;
+    usdtList.forEach(t => {
+      const base = t.instId.split('-')[0];
+      const vol = parseFloat(t.volCcy24h || 0) * parseFloat(t.last || 0);
+      volMap[base] = vol;
+      if (vol > maxVol) maxVol = vol;
+    });
+
+    let done = 0;
+    const candidates = [];
+
+    $('statusText').innerText = `前${TOP_N} 4H EMA8/128 刚刚交叉扫描中...`;
 
     await asyncPool(12, topList, async (base) => {
       const instId = `${base}-USDT-SWAP`;
-      const kr1d = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1D&limit=50`);
+      // 需要至少130根4H，拉200根
+      const kr4 = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=200`);
       done++;
       $('progressBar').style.width = `${Math.round((done/TOP_N)*100)}%`;
 
-      if (kr1d.err || !kr1d.data || kr1d.data.length < 25) return;
-      const k1d = parseK(kr1d.data);
-      const st = calcDailyState(k1d.c);
+      if (kr4.err || !kr4.data || kr4.data.length < 130) return;
+      const k4 = parseK(kr4.data);
+      const n4 = k4.c.length;
+      const st = calc4hCross(k4.c);
       if (!st) return;
 
-      newPool.push({
-        base,
-        daysSinceCross: st.daysSinceCross,
-        gapLast: st.gapLast
-      });
+      if (st.justGolden || st.justDead) {
+        const vol = volMap[base] || 0;
+        const liqScore = Math.min(100, (vol / maxVol) * 100);
+        const sc = scoreCandidate(k4, n4, st, liqScore);
+
+        const entry = k4.c[n4-1];
+        let sl, tp, risk;
+        if (st.justGolden) {
+          sl = k4.l[n4-1] * 0.998;
+          risk = entry - sl;
+          let prevHigh = Math.max(...k4.h.slice(-50, -1));
+          tp = prevHigh;
+          if (tp - entry < risk * 3) tp = entry + risk * 3;
+        } else {
+          sl = k4.h[n4-1] * 1.002;
+          risk = sl - entry;
+          let prevLow = Math.min(...k4.l.slice(-50, -1));
+          tp = prevLow;
+          if (entry - tp < risk * 3) tp = entry - risk * 3;
+        }
+
+        candidates.push({
+          base, dir: st.justGolden ? 'LONG' : 'SHORT',
+          entry, sl, tp, risk,
+          liqScore: sc.liqScore,
+          crossStrength: sc.crossStrength,
+          total: sc.total,
+          pos: sc.pos,
+          desc: st.justGolden
+            ? `4H EMA8 刚刚上穿 EMA128（金叉），交叉强度 ${sc.crossStrength.toFixed(0)}，流动性 ${sc.liqScore.toFixed(0)}，价格位置 ${(sc.pos*100).toFixed(0)}%。`
+            : `4H EMA8 刚刚下穿 EMA128（死叉），交叉强度 ${sc.crossStrength.toFixed(0)}，流动性 ${sc.liqScore.toFixed(0)}，价格位置 ${(sc.pos*100).toFixed(0)}%。`
+        });
+      }
     });
 
-    pool = newPool;
-    $('poolCount').innerText = pool.length;
-    $('poolCountInner').innerText = pool.length;
-    $('poolBox').style.display = pool.length > 0 ? 'block' : 'none';
-    $('poolList').innerHTML = pool.map(p =>
-      `<span class="pool-tag ${p.daysSinceCross<=2?'fresh':''}">${p.base} ${p.daysSinceCross===0?'今日金叉':'金叉'+p.daysSinceCross+'天'}</span>`
-    ).join('');
-    if (poolCollapsed) {
-      $('poolList').style.display = 'none';
-      $('btnPoolToggle').innerText = '展开';
-    } else {
-      $('poolList').style.display = 'flex';
-      $('btnPoolToggle').innerText = '收起';
-    }
+    candidates.sort((a, b) => b.total - a.total);
+    const top5 = candidates.slice(0, 5);
 
-    $('statusText').innerText = `日线建池完成：前${TOP_N}中 ${pool.length} 个已金叉标的`;
     $('progressWrap').style.display = 'none';
+    $('statusText').innerText = `扫描完成：前${TOP_N}中 ${candidates.length} 个刚刚交叉，展示前五`;
+
+    if (top5.length > 0) {
+      $('resultTitle').style.display = 'block';
+      $('resultsContainer').innerHTML = top5.map((c, idx) => `
+        <div class="card ${c.dir === 'LONG' ? 'L' : 'S'}">
+          <div class="coin-head">
+            <div>
+              <span class="coin-rank">#${idx+1}</span>
+              <span class="coin-name">${c.base}</span>
+              <span class="coin-dir ${c.dir === 'LONG' ? 'L' : 'S'}">${c.dir === 'LONG' ? 'LONG' : 'SHORT'}</span>
+            </div>
+            <div class="coin-score">
+              总分 ${c.total.toFixed(0)}<br>
+              <span class="coin-extra">流动性 ${c.liqScore.toFixed(0)} · 交叉强度 ${c.crossStrength.toFixed(0)}</span>
+            </div>
+          </div>
+          <div class="plan-grid">
+            <div class="plan-item"><div class="lbl">市价进场</div><div class="val entry">${px(c.entry)}</div></div>
+            <div class="plan-item"><div class="lbl">极窄防守</div><div class="val sl">${px(c.sl)}</div></div>
+            <div class="plan-item"><div class="lbl">目标止盈</div><div class="val tp">${px(c.tp)}</div></div>
+          </div>
+          <div style="text-align:center; font-size:13px; font-weight:bold; margin-bottom:8px;">
+            盈亏比：<span class="val rr">1 : ${(Math.abs(c.tp - c.entry) / c.risk).toFixed(1)}</span>
+          </div>
+          <div class="reason"><b>形态解析：</b> ${c.desc}</div>
+        </div>
+      `).join('');
+    } else {
+      $('resultTitle').style.display = 'block';
+      $('resultsContainer').innerHTML = `<div style="padding:20px;text-align:center;color:#8b949e;">前200中暂无4H EMA8/128 刚刚交叉的币种。</div>`;
+    }
 
   } catch (e) {
     $('progressWrap').style.display = 'none';
     $('errorBox').style.display = 'block';
-    $('statusText').innerText = "日线扫描失败";
+    $('statusText').innerText = "扫描失败";
   }
 
-  $('btnDaily').disabled = false;
-  $('btnDaily').innerText = '📅 扫描日线 (前50池，只需扫一次)';
-}
-
-// 扫描：1H即将/刚金叉 + 15m回调进场
-async function scanPool1hBtn() {
-  if (pool.length === 0) {
-    $('statusText').innerText = "标的池为空，请先扫描日线";
-    return;
-  }
-
-  $('btnScan1h').disabled = true;
-  $('btnScan1h').innerText = '⏳ 1H+15m扫描中...';
-  $('statusText').innerText = `扫描池内 ${pool.length} 个币种的1H金叉 + 15m回调...`;
-  $('progressWrap').style.display = 'block';
-  $('progressBar').style.width = '0%';
-  $('resultsContainer').innerHTML = '';
-  $('resultTitle').style.display = 'none';
-
-  const tickerRes = await fetchOKX('/api/v5/market/tickers?instType=SWAP');
-  const volMap = {};
-  let maxVol = 1;
-  if (!tickerRes.err && tickerRes.data) {
-    tickerRes.data.forEach(t => {
-      if (t.instId.endsWith('USDT-SWAP')) {
-        const base = t.instId.split('-')[0];
-        const vol = parseFloat(t.volCcy24h || 0) * parseFloat(t.last || 0);
-        volMap[base] = vol;
-        if (vol > maxVol) maxVol = vol;
-      }
-    });
-  }
-
-  const candidates = [];
-  let done = 0;
-
-  await asyncPool(12, pool, async (item) => {
-    const base = item.base;
-    const instId = `${base}-USDT-SWAP`;
-
-    // 并行拉取1H和15m
-    const [kr1h, kr15] = await Promise.all([
-      fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=50`),
-      fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`)
-    ]);
-    done++;
-    $('progressBar').style.width = `${Math.round((done/pool.length)*100)}%`;
-
-    if (kr1h.err || kr15.err || !kr1h.data || !kr15.data) return;
-    if (kr1h.data.length < 25 || kr15.data.length < 25) return;
-
-    const k1h = parseK(kr1h.data);
-    const k15 = parseK(kr15.data);
-    const n15 = k15.c.length;
-
-    const h1State = calc1hState(k1h.c);
-    if (!h1State || !h1State.goldenSignal) return;
-
-    const pb = calc15mPullback(k15.c);
-    if (!pb || !pb.pullback) return;
-
-    if (isFallingKnife(k15, n15)) return;
-
-    const vol = volMap[base] || 0;
-    const liqScore = Math.min(100, (vol / maxVol) * 100);
-
-    const sc = scoreCandidate(k15, n15, item.daysSinceCross, liqScore, h1State);
-
-    const entry = k15.c[n15-1];
-    let sl = k15.l[n15-1] * 0.998;
-    const risk = entry - sl;
-    let prevHigh = Math.max(...k15.h.slice(-50, -1));
-    let tp = prevHigh;
-    if (tp - entry < risk * 3) tp = entry + risk * 3;
-
-    const h1Type = h1State.justGolden ? '刚刚金叉' : '即将金叉';
-    candidates.push({
-      base, entry, sl, tp, risk,
-      daysSinceCross: item.daysSinceCross,
-      h1Type,
-      liqScore: sc.liqScore,
-      probScore: sc.probScore,
-      total: sc.total,
-      pos: sc.pos,
-      freshScore: sc.freshScore,
-      h1Score: sc.h1Score,
-      pullbackScore: sc.pullbackScore,
-      desc: `日线金叉${item.daysSinceCross}天（新鲜度+${sc.freshScore}）；1H ${h1Type}（+${sc.h1Score}）；15m回调收窄（+${sc.pullbackScore.toFixed(0)}）；流动性${sc.liqScore.toFixed(0)}；做多几率${sc.probScore.toFixed(0)}。`
-    });
-  });
-
-  candidates.sort((a, b) => b.total - a.total);
-  const top5 = candidates.slice(0, 5);
-
-  $('progressWrap').style.display = 'none';
-  $('statusText').innerText = `扫描完成：池内 ${pool.length} 个，信号 ${candidates.length} 个，展示前五`;
-
-  if (top5.length > 0) {
-    $('resultTitle').style.display = 'block';
-    $('resultsContainer').innerHTML = top5.map((c, idx) => `
-      <div class="card L">
-        <div class="coin-head">
-          <div>
-            <span class="coin-rank">#${idx+1}</span>
-            <span class="coin-name">${c.base}</span>
-          </div>
-          <div class="coin-score">
-            总分 ${c.total.toFixed(0)}<br>
-            <span class="coin-extra">1H ${c.h1Type} · 流动性 ${c.liqScore.toFixed(0)} · 几率 ${c.probScore.toFixed(0)}</span>
-          </div>
-        </div>
-        <div class="plan-grid">
-          <div class="plan-item"><div class="lbl">市价进场</div><div class="val entry">${px(c.entry)}</div></div>
-          <div class="plan-item"><div class="lbl">极窄防守</div><div class="val sl">${px(c.sl)}</div></div>
-          <div class="plan-item"><div class="lbl">目标止盈</div><div class="val tp">${px(c.tp)}</div></div>
-        </div>
-        <div style="text-align:center; font-size:13px; font-weight:bold; margin-bottom:8px;">
-          盈亏比：<span class="val rr">1 : ${(Math.abs(c.tp - c.entry) / c.risk).toFixed(1)}</span>
-        </div>
-        <div class="reason"><b>形态解析：</b> ${c.desc}</div>
-      </div>
-    `).join('');
-  } else {
-    $('resultTitle').style.display = 'block';
-    $('resultsContainer').innerHTML = `<div style="padding:20px;text-align:center;color:#8b949e;">日线池内暂无符合条件的1H金叉 + 15m回调信号。</div>`;
-  }
-
-  $('btnScan1h').disabled = false;
-  $('btnScan1h').innerText = '🔍 扫描池内1H金叉 + 15m回调 (前五打分)';
+  $('btnScan').disabled = false;
+  $('btnScan').innerText = '🔍 扫描前200币种 (4H刚刚交叉)';
 }
 
 function toggleAuto() {
   const btn = $('btnAuto');
   if (isRunning) {
       isRunning = false;
-      clearInterval(timer15m);
-      btn.innerText = '⏱️ 开启 15m 自动巡航';
+      clearInterval(timer4h);
+      btn.innerText = '⏱️ 开启 4H 自动巡航';
       btn.classList.remove('stop');
       $('statusText').innerText = "自动巡航已停止";
       return;
@@ -492,22 +316,11 @@ function toggleAuto() {
   btn.innerText = '🛑 停止自动巡航';
   btn.classList.add('stop');
 
-  if (pool.length === 0) {
-    buildPool().then(() => scanPool1hBtn());
-  } else {
-    scanPool1hBtn();
-  }
-  timer15m = setInterval(() => {
-    if (pool.length === 0) {
-      buildPool().then(() => scanPool1hBtn());
-    } else {
-      scanPool1hBtn();
-    }
-  }, 15 * 60000);
+  startScan();
+  timer4h = setInterval(() => { startScan(); }, 4 * 3600000); // 4小时一次
 }
 
-$('btnDaily').onclick = buildPool;
-$('btnScan1h').onclick = scanPool1hBtn;
+$('btnScan').onclick = startScan;
 </script>
 </body>
 </html>
