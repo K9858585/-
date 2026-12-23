@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H完美发散池 + 15m即将/刚刚交叉 (EMA30/128)</title>
+<title>4H EMA8/128 即将交叉 (前200池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -11,9 +11,6 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .btn{display:block;width:100%;padding:15px;margin-bottom:10px;border-radius:10px;border:none;font-size:16px;font-weight:700;cursor:pointer;transition:opacity 0.2s;background:#ff9f0a;color:#000;box-shadow:0 4px 15px rgba(255,159,10,0.3)}
 .btn:active{opacity:0.7}
 .btn.stop{background:#f85149;color:#fff}
-.btn.small{padding:8px 14px;font-size:13px;width:auto;display:inline-block;margin:0;}
-.btn.scan4h{background:#1f6feb;color:#fff;}
-.btn.scan15{background:#3fb950;color:#000;}
 .sp{display:inline-block;width:16px;height:16px;border:2px solid #30363d;border-top-color:#ff9f0a;border-radius:50%;animation:r .8s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes r{to{transform:rotate(360deg)}}
 
@@ -47,43 +44,27 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 .reason{background:#0d1117;padding:10px;border-radius:8px;border:1px solid #30363d;font-size:12px;line-height:1.5;color:#c9d1d9;}
 .reason b{color:#fff;}
 
-.section-title{font-size:14px;color:#ff9f0a;font-weight:700;margin:15px 0 10px;}
+.section-title{font-size:14px;color:#ff9f0a;font-weight:700;margin:15px 0 10px;display:none;}
 .count-badge{font-size:12px;color:#8b949e;font-weight:400;margin-left:8px;}
-
-.pool-box{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:14px;margin-bottom:15px;display:none;}
-.pool-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
-.pool-header h3{margin:0;font-size:14px;color:#3fb950;}
-.pool-list{display:flex;flex-wrap:wrap;gap:6px;}
-.pool-tag{background:#1e2532;border:1px solid #3fb950;color:#3fb950;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:700;font-family:monospace;}
-.pool-tag.S{color:#f85149;border-color:#f85149;background:rgba(248,81,73,.1);}
 </style>
 </head>
 <body>
 
-<h2>⚡ 4H完美发散池 + 15m即将/刚刚交叉 (EMA30/128)</h2>
+<h2>⚡ 4H EMA8/128 即将交叉 (前200池)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
-    <div>4H标的池：<span id="poolCount">0</span> 个</div>
+    <div>信号数量：<span id="signalCount">0</span> 个</div>
 </div>
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn scan4h" id="btnScan4h" onclick="buildPool()">📅 扫描4H完美发散 (建池，只需扫一次)</button>
-<button class="btn scan15" id="btnScan15" onclick="scanPool15mBtn()">🔍 扫描池内15m即将/刚刚交叉 (EMA30/128)</button>
-<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (4H即将交叉)</button>
+<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 4H 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
-<div id="poolBox" class="pool-box">
-  <div class="pool-header">
-    <h3>📦 4H完美发散标的池 (<span id="poolCountInner">0</span> 个)</h3>
-    <button class="btn small" id="btnPoolToggle" onclick="togglePool()" style="background:#21262d;color:#3fb950;border:1px solid #3fb950;">收起</button>
-  </div>
-  <div class="pool-list" id="poolList"></div>
-</div>
-
-<div class="section-title" id="resultTitle" style="display:none;">🏆 15m EMA30/128 即将/刚刚交叉 <span class="count-badge" id="countBadge"></span></div>
+<div class="section-title" id="resultTitle">🏆 4H EMA8/128 即将交叉 <span class="count-badge" id="countBadge"></span></div>
 <div id="resultsContainer"></div>
 
 <script>
@@ -93,22 +74,7 @@ const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed
 const TOP_N = 200;
 
 let isRunning = false;
-let timer15m = null;
-let pool = [];
-let poolCollapsed = false;
-
-function togglePool() {
-  poolCollapsed = !poolCollapsed;
-  const list = $('poolList');
-  const btn = $('btnPoolToggle');
-  if (poolCollapsed) {
-    list.style.display = 'none';
-    btn.innerText = '展开';
-  } else {
-    list.style.display = 'flex';
-    btn.innerText = '收起';
-  }
-}
+let timer4h = null;
 
 function calcEMA(closes, period){
   if(closes.length<period) return [];
@@ -121,80 +87,27 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 4H：完美发散
-function calc4hPerfectDiverge(closes) {
+// 4H EMA8/128：即将交叉（当前反向，gap收窄）
+function calc4hApproaching(closes) {
   if (closes.length < 130) return null;
   const ema8 = calcEMA(closes, 8);
   const ema128 = calcEMA(closes, 128);
   const n = closes.length;
   if (ema8[n-1] === undefined || ema128[n-1] === undefined) return null;
   if (ema8[n-2] === undefined || ema128[n-2] === undefined) return null;
-  if (ema8[n-3] === undefined || ema128[n-3] === undefined) return null;
 
-  const g0 = ema8[n-3] - ema128[n-3];
-  const g1 = ema8[n-2] - ema128[n-2];
-  const g2 = ema8[n-1] - ema128[n-1];
-
-  const perfectBullish = g2 > g1 && g1 > g0 && g0 > 0;
-  const perfectBearish = g2 < g1 && g1 < g0 && g0 < 0;
-
-  if (!perfectBullish && !perfectBearish) return null;
-
-  let crossIdx = -1;
-  let crossType = null;
-  for (let i = n - 1; i >= 1; i--) {
-    if (ema8[i] === undefined || ema128[i] === undefined) break;
-    if (ema8[i-1] === undefined || ema128[i-1] === undefined) break;
-    const g = ema8[i] - ema128[i];
-    const gPrev = ema8[i-1] - ema128[i-1];
-    if (g > 0 && gPrev <= 0) { crossIdx = i; crossType = 'G'; break; }
-    if (g < 0 && gPrev >= 0) { crossIdx = i; crossType = 'D'; break; }
-  }
-  const barsSinceCross = crossIdx === -1 ? -1 : n - 1 - crossIdx;
-
-  const gapChange = Math.abs(g2 - g0) / (Math.abs(g0) || 1);
-  const divergeStrength = Math.min(100, gapChange * 100);
-
-  return {
-    dir: perfectBullish ? 'LONG' : 'SHORT',
-    barsSinceCross,
-    divergeStrength
-  };
-}
-
-// 15m：EMA30/128 即将交叉 或 刚刚交叉
-function calc15mSignal(closes) {
-  if (closes.length < 130) return null;
-  const ema30 = calcEMA(closes, 30);
-  const ema128 = calcEMA(closes, 128);
-  const n = closes.length;
-  if (ema30[n-1] === undefined || ema128[n-1] === undefined) return null;
-  if (ema30[n-2] === undefined || ema128[n-2] === undefined) return null;
-
-  const gapLast = ema30[n-1] - ema128[n-1];
-  const gapPrev = ema30[n-2] - ema128[n-2];
+  const gapLast = ema8[n-1] - ema128[n-1];
+  const gapPrev = ema8[n-2] - ema128[n-2];
 
   const isDead = gapLast < 0;
   const isGolden = gapLast > 0;
 
-  // 刚刚金叉：前一根死叉，当前金叉
-  const justGolden = (gapPrev < 0) && (gapLast > 0);
-  // 刚刚死叉：前一根金叉，当前死叉
-  const justDead = (gapPrev > 0) && (gapLast < 0);
-  // 即将金叉：当前死叉，gap收窄
+  // 即将金叉：当前死叉，gap收窄（负值向0靠近）
   const approachingGolden = isDead && (gapLast > gapPrev);
-  // 即将死叉：当前金叉，gap收窄
+  // 即将死叉：当前金叉，gap收窄（正值向0靠近）
   const approachingDead = isGolden && (gapLast < gapPrev);
 
-  // 综合信号：做多方向（刚刚金叉 或 即将金叉）；做空方向（刚刚死叉 或 即将死叉）
-  const goldenSignal = justGolden || approachingGolden;
-  const deadSignal = justDead || approachingDead;
-
-  return {
-    justGolden, justDead, approachingGolden, approachingDead,
-    goldenSignal, deadSignal,
-    gapLast, gapPrev
-  };
+  return { approachingGolden, approachingDead, gapLast, gapPrev };
 }
 
 async function fetchOKX(path){
@@ -236,13 +149,31 @@ const asyncPool = async (limit, array, iterFn) => {
     return Promise.all(ret);
 };
 
-async function buildPool() {
-  $('btnScan4h').disabled = true;
-  $('btnScan4h').innerText = '⏳ 4H扫描中...';
+// 打分：流动性 + gap收窄幅度
+function scoreCandidate(k4, n4, st, liqScore) {
+  const { gapLast, gapPrev } = st;
+  const gapImprove = gapPrev !== 0 ? (gapLast - gapPrev) / Math.abs(gapPrev) : 0;
+  const approachScore = Math.min(100, Math.max(0, gapImprove * 100));
+
+  const recentHigh = Math.max(...k4.h.slice(-50));
+  const recentLow = Math.min(...k4.l.slice(-50));
+  const pos = recentHigh > recentLow ? (k4.c[n4-1] - recentLow) / (recentHigh - recentLow) : 0.5;
+
+  const probScore = Math.min(100, approachScore * 0.6 + pos * 40);
+  const total = liqScore * 0.35 + probScore * 0.65;
+  return { liqScore, total, pos, approachScore };
+}
+
+async function startScan() {
+  $('btnScan').disabled = true;
+  $('btnScan').innerText = '⏳ 扫描中...';
   $('statusText').innerText = "获取前200成交额榜单...";
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
   $('errorBox').style.display = 'none';
+  $('resultsContainer').innerHTML = '';
+  $('resultTitle').style.display = 'none';
+  $('signalCount').innerText = '0';
 
   try {
     const tickerRes = await fetchOKX('/api/v5/market/tickers?instType=SWAP');
@@ -256,6 +187,7 @@ async function buildPool() {
     });
 
     const topList = usdtList.slice(0, TOP_N).map(t => t.instId.split('-')[0]);
+
     const volMap = {};
     let maxVol = 1;
     usdtList.forEach(t => {
@@ -266,9 +198,9 @@ async function buildPool() {
     });
 
     let done = 0;
-    const newPool = [];
+    const candidates = [];
 
-    $('statusText').innerText = `前${TOP_N} 4H EMA8/128 完美发散扫描中...`;
+    $('statusText').innerText = `前${TOP_N} 4H EMA8/128 即将交叉扫描中...`;
 
     await asyncPool(12, topList, async (base) => {
       const instId = `${base}-USDT-SWAP`;
@@ -278,171 +210,101 @@ async function buildPool() {
 
       if (kr4.err || !kr4.data || kr4.data.length < 130) return;
       const k4 = parseK(kr4.data);
-      const st = calc4hPerfectDiverge(k4.c);
+      const n4 = k4.c.length;
+      const st = calc4hApproaching(k4.c);
       if (!st) return;
+
+      if (!st.approachingGolden && !st.approachingDead) return;
 
       const vol = volMap[base] || 0;
       const liqScore = Math.min(100, (vol / maxVol) * 100);
+      const sc = scoreCandidate(k4, n4, st, liqScore);
 
-      newPool.push({
-        base,
-        dir: st.dir,
-        barsSinceCross: st.barsSinceCross,
-        divergeStrength: st.divergeStrength,
-        liqScore
+      const entry = k4.c[n4-1];
+      let sl, tp, risk, dir;
+      if (st.approachingGolden) {
+        dir = 'LONG';
+        sl = k4.l[n4-1] * 0.998;
+        risk = entry - sl;
+        let prevHigh = Math.max(...k4.h.slice(-50, -1));
+        tp = prevHigh;
+        if (tp - entry < risk * 3) tp = entry + risk * 3;
+      } else {
+        dir = 'SHORT';
+        sl = k4.h[n4-1] * 1.002;
+        risk = sl - entry;
+        let prevLow = Math.min(...k4.l.slice(-50, -1));
+        tp = prevLow;
+        if (entry - tp < risk * 3) tp = entry - risk * 3;
+      }
+
+      const typeLabel = st.approachingGolden ? '即将金叉' : '即将死叉';
+      candidates.push({
+        base, dir,
+        entry, sl, tp, risk,
+        liqScore: sc.liqScore,
+        total: sc.total,
+        approachScore: sc.approachScore,
+        typeLabel,
+        desc: `4H EMA8/128 ${typeLabel}（gap收窄幅度 ${sc.approachScore.toFixed(0)}），流动性 ${sc.liqScore.toFixed(0)}，提前卡位。`
       });
     });
 
-    newPool.sort((a, b) => b.divergeStrength - a.divergeStrength || b.liqScore - a.liqScore);
-    pool = newPool;
+    candidates.sort((a, b) => b.total - a.total);
 
-    $('poolCount').innerText = pool.length;
-    $('poolCountInner').innerText = pool.length;
-    $('poolBox').style.display = pool.length > 0 ? 'block' : 'none';
-    $('poolList').innerHTML = pool.map(p =>
-      `<span class="pool-tag ${p.dir === 'SHORT' ? 'S' : ''}">${p.base} ${p.dir === 'LONG' ? '多' : '空'} · ${p.barsSinceCross >= 0 ? '交叉后' + p.barsSinceCross + '根' : '无交叉'}</span>`
-    ).join('');
-    if (poolCollapsed) {
-      $('poolList').style.display = 'none';
-      $('btnPoolToggle').innerText = '展开';
-    } else {
-      $('poolList').style.display = 'flex';
-      $('btnPoolToggle').innerText = '收起';
-    }
-
-    $('statusText').innerText = `4H建池完成：${pool.length} 个完美发散标的`;
     $('progressWrap').style.display = 'none';
+    $('signalCount').innerText = candidates.length;
+    $('statusText').innerText = `扫描完成：前${TOP_N}中 ${candidates.length} 个4H即将交叉信号`;
+
+    if (candidates.length > 0) {
+      $('resultTitle').style.display = 'block';
+      $('countBadge').innerText = `共 ${candidates.length} 个`;
+      $('resultsContainer').innerHTML = candidates.map((c, idx) => `
+        <div class="card ${c.dir === 'LONG' ? 'L' : 'S'}">
+          <div class="coin-head">
+            <div>
+              <span class="coin-rank">#${idx+1}</span>
+              <span class="coin-name">${c.base}</span>
+              <span class="coin-dir ${c.dir === 'LONG' ? 'L' : 'S'}">${c.dir === 'LONG' ? 'LONG' : 'SHORT'}</span>
+            </div>
+            <div class="coin-score">
+              总分 ${c.total.toFixed(0)}<br>
+              <span class="coin-extra">${c.typeLabel} · 流动性 ${c.liqScore.toFixed(0)}</span>
+            </div>
+          </div>
+          <div class="plan-grid">
+            <div class="plan-item"><div class="lbl">市价进场</div><div class="val entry">${px(c.entry)}</div></div>
+            <div class="plan-item"><div class="lbl">极窄防守</div><div class="val sl">${px(c.sl)}</div></div>
+            <div class="plan-item"><div class="lbl">目标止盈</div><div class="val tp">${px(c.tp)}</div></div>
+          </div>
+          <div style="text-align:center; font-size:13px; font-weight:bold; margin-bottom:8px;">
+            盈亏比：<span class="val rr">1 : ${(Math.abs(c.tp - c.entry) / c.risk).toFixed(1)}</span>
+          </div>
+          <div class="reason"><b>形态解析：</b> ${c.desc}</div>
+        </div>
+      `).join('');
+    } else {
+      $('resultTitle').style.display = 'block';
+      $('countBadge').innerText = '共 0 个';
+      $('resultsContainer').innerHTML = `<div style="padding:20px;text-align:center;color:#8b949e;">前200中暂无4H EMA8/128 即将交叉的币种。</div>`;
+    }
 
   } catch (e) {
     $('progressWrap').style.display = 'none';
     $('errorBox').style.display = 'block';
-    $('statusText').innerText = "4H扫描失败";
+    $('statusText').innerText = "扫描失败";
   }
 
-  $('btnScan4h').disabled = false;
-  $('btnScan4h').innerText = '📅 扫描4H完美发散 (建池，只需扫一次)';
-}
-
-async function scanPool15mBtn() {
-  if (pool.length === 0) {
-    $('statusText').innerText = "标的池为空，请先扫描4H";
-    return;
-  }
-
-  $('btnScan15').disabled = true;
-  $('btnScan15').innerText = '⏳ 15m扫描中...';
-  $('statusText').innerText = `扫描池内 ${pool.length} 个币种的15m EMA30/128 即将/刚刚交叉...`;
-  $('progressWrap').style.display = 'block';
-  $('progressBar').style.width = '0%';
-  $('resultsContainer').innerHTML = '';
-  $('resultTitle').style.display = 'none';
-
-  const candidates = [];
-  let done = 0;
-
-  await asyncPool(12, pool, async (item) => {
-    const base = item.base;
-    const instId = `${base}-USDT-SWAP`;
-    const kr15 = await fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=200`);
-    done++;
-    $('progressBar').style.width = `${Math.round((done/pool.length)*100)}%`;
-
-    if (kr15.err || !kr15.data || kr15.data.length < 130) return;
-    const k15 = parseK(kr15.data);
-    const n15 = k15.c.length;
-    const st = calc15mSignal(k15.c);
-    if (!st) return;
-
-    // 按4H方向匹配：
-    // 做多标的 → 15m 金叉信号（刚刚金叉 或 即将金叉）
-    // 做空标的 → 15m 死叉信号（刚刚死叉 或 即将死叉）
-    if (item.dir === 'LONG' && !st.goldenSignal) return;
-    if (item.dir === 'SHORT' && !st.deadSignal) return;
-
-    const entry = k15.c[n15-1];
-    let sl, tp, risk;
-    if (item.dir === 'LONG') {
-      sl = k15.l[n15-1] * 0.998;
-      risk = entry - sl;
-      let prevHigh = Math.max(...k15.h.slice(-50, -1));
-      tp = prevHigh;
-      if (tp - entry < risk * 3) tp = entry + risk * 3;
-    } else {
-      sl = k15.h[n15-1] * 1.002;
-      risk = sl - entry;
-      let prevLow = Math.min(...k15.l.slice(-50, -1));
-      tp = prevLow;
-      if (entry - tp < risk * 3) tp = entry - risk * 3;
-    }
-
-    // 确定信号类型
-    let typeLabel = '';
-    if (item.dir === 'LONG') {
-      typeLabel = st.justGolden ? '刚刚金叉' : '即将金叉';
-    } else {
-      typeLabel = st.justDead ? '刚刚死叉' : '即将死叉';
-    }
-
-    const crossInfo = item.barsSinceCross >= 0 ? `交叉后${item.barsSinceCross}根` : '无近期交叉';
-    candidates.push({
-      base, dir: item.dir,
-      entry, sl, tp, risk,
-      barsSinceCross: item.barsSinceCross,
-      divergeStrength: item.divergeStrength,
-      liqScore: item.liqScore,
-      signalType: typeLabel,
-      desc: `4H池：EMA8/128 ${item.dir === 'LONG' ? '完美向上发散' : '完美向下发散'}（${crossInfo}，强度 ${item.divergeStrength.toFixed(0)}）；15m EMA30/128 ${typeLabel}，顺势进场。`
-    });
-  });
-
-  candidates.sort((a, b) => b.liqScore - a.liqScore);
-
-  $('progressWrap').style.display = 'none';
-  $('statusText').innerText = `15m扫描完成：池内 ${pool.length} 个，即将/刚刚交叉 ${candidates.length} 个`;
-
-  if (candidates.length > 0) {
-    $('resultTitle').style.display = 'block';
-    $('countBadge').innerText = `共 ${candidates.length} 个`;
-    $('resultsContainer').innerHTML = candidates.map((c, idx) => `
-      <div class="card ${c.dir === 'LONG' ? 'L' : 'S'}">
-        <div class="coin-head">
-          <div>
-            <span class="coin-rank">#${idx+1}</span>
-            <span class="coin-name">${c.base}</span>
-            <span class="coin-dir ${c.dir === 'LONG' ? 'L' : 'S'}">${c.dir === 'LONG' ? 'LONG' : 'SHORT'}</span>
-          </div>
-          <div class="coin-score">
-            流动性 ${c.liqScore.toFixed(0)}<br>
-            <span class="coin-extra">${c.signalType} · 发散强度 ${c.divergeStrength.toFixed(0)}</span>
-          </div>
-        </div>
-        <div class="plan-grid">
-          <div class="plan-item"><div class="lbl">市价进场</div><div class="val entry">${px(c.entry)}</div></div>
-          <div class="plan-item"><div class="lbl">极窄防守</div><div class="val sl">${px(c.sl)}</div></div>
-          <div class="plan-item"><div class="lbl">目标止盈</div><div class="val tp">${px(c.tp)}</div></div>
-        </div>
-        <div style="text-align:center; font-size:13px; font-weight:bold; margin-bottom:8px;">
-          盈亏比：<span class="val rr">1 : ${(Math.abs(c.tp - c.entry) / c.risk).toFixed(1)}</span>
-        </div>
-        <div class="reason"><b>形态解析：</b> ${c.desc}</div>
-      </div>
-    `).join('');
-  } else {
-    $('resultTitle').style.display = 'block';
-    $('countBadge').innerText = '共 0 个';
-    $('resultsContainer').innerHTML = `<div style="padding:20px;text-align:center;color:#8b949e;">池内暂无符合条件的15m EMA30/128 即将/刚刚交叉信号。</div>`;
-  }
-
-  $('btnScan15').disabled = false;
-  $('btnScan15').innerText = '🔍 扫描池内15m即将/刚刚交叉 (EMA30/128)';
+  $('btnScan').disabled = false;
+  $('btnScan').innerText = '🔍 扫描前200币种 (4H即将交叉)';
 }
 
 function toggleAuto() {
   const btn = $('btnAuto');
   if (isRunning) {
       isRunning = false;
-      clearInterval(timer15m);
-      btn.innerText = '⏱️ 开启 15m 自动巡航';
+      clearInterval(timer4h);
+      btn.innerText = '⏱️ 开启 4H 自动巡航';
       btn.classList.remove('stop');
       $('statusText').innerText = "自动巡航已停止";
       return;
@@ -452,22 +314,11 @@ function toggleAuto() {
   btn.innerText = '🛑 停止自动巡航';
   btn.classList.add('stop');
 
-  if (pool.length === 0) {
-    buildPool().then(() => scanPool15mBtn());
-  } else {
-    scanPool15mBtn();
-  }
-  timer15m = setInterval(() => {
-    if (pool.length === 0) {
-      buildPool().then(() => scanPool15mBtn());
-    } else {
-      scanPool15mBtn();
-    }
-  }, 15 * 60000);
+  startScan();
+  timer4h = setInterval(() => { startScan(); }, 4 * 3600000);
 }
 
-$('btnScan4h').onclick = buildPool;
-$('btnScan15').onclick = scanPool15mBtn;
+$('btnScan').onclick = startScan;
 </script>
 </body>
 </html>
