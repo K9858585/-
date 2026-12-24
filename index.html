@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>1H EMA13/39 即将交叉 + 15m信号K进场</title>
+<title>4H发散 + 1H即将交叉 + 15m信号K (前50池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -50,7 +50,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 1H EMA13/39 即将交叉 + 15m信号K进场</h2>
+<h2>⚡ 4H发散 + 1H即将交叉 + 15m信号K (前50池)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -59,19 +59,19 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (1H即将交叉 + 15m信号K)</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前50币种 (4H发散 + 1H即将交叉 + 15m信号K)</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
-<div class="section-title" id="resultTitle">🏆 1H EMA13/39 即将交叉 + 15m信号K <span class="count-badge" id="countBadge"></span></div>
+<div class="section-title" id="resultTitle">🏆 4H发散 + 1H即将交叉 + 15m信号K <span class="count-badge" id="countBadge"></span></div>
 <div id="resultsContainer"></div>
 
 <script>
 const $=i=>document.getElementById(i);
 const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed(5);
 
-const TOP_N = 200;
+const TOP_N = 50;
 
 let isRunning = false;
 let timer15m = null;
@@ -87,9 +87,30 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 1H EMA13/39：即将交叉（当前反向，gap收窄）
+// 4H：EMA13/39 完美发散
+function calc4hPerfectDiverge(closes) {
+  if (closes.length < 45) return null;
+  const ema13 = calcEMA(closes, 13);
+  const ema39 = calcEMA(closes, 39);
+  const n = closes.length;
+  if (ema13[n-1] === undefined || ema39[n-1] === undefined) return null;
+  if (ema13[n-2] === undefined || ema39[n-2] === undefined) return null;
+  if (ema13[n-3] === undefined || ema39[n-3] === undefined) return null;
+
+  const g0 = ema13[n-3] - ema39[n-3];
+  const g1 = ema13[n-2] - ema39[n-2];
+  const g2 = ema13[n-1] - ema39[n-1];
+
+  const perfectBullish = g2 > g1 && g1 > g0 && g0 > 0;
+  const perfectBearish = g2 < g1 && g1 < g0 && g0 < 0;
+
+  if (!perfectBullish && !perfectBearish) return null;
+  return { dir: perfectBullish ? 'LONG' : 'SHORT' };
+}
+
+// 1H：EMA13/39 即将交叉
 function calc1hApproaching(closes) {
-  if (closes.length < 45) return null; // EMA39 需要至少39根 + 2根用于判断前一根
+  if (closes.length < 45) return null;
   const ema13 = calcEMA(closes, 13);
   const ema39 = calcEMA(closes, 39);
   const n = closes.length;
@@ -102,17 +123,13 @@ function calc1hApproaching(closes) {
   const isDead = gapLast < 0;
   const isGolden = gapLast > 0;
 
-  // 即将金叉：当前死叉，gap收窄（负值向0靠近）
   const approachingGolden = isDead && (gapLast > gapPrev);
-  // 即将死叉：当前金叉，gap收窄（正值向0靠近）
   const approachingDead = isGolden && (gapLast < gapPrev);
 
   return { approachingGolden, approachingDead, gapLast, gapPrev };
 }
 
-// 15m：信号K线
-// 做多：15m K线收阳（收盘 > 开盘）
-// 做空：15m K线收阴（收盘 < 开盘）
+// 15m信号K
 function calc15mSignalK(closes, opens) {
   if (closes.length < 2) return null;
   const n = closes.length;
@@ -121,8 +138,8 @@ function calc15mSignalK(closes, opens) {
   if (lastClose === undefined || lastOpen === undefined) return null;
 
   return {
-    isBullCandle: lastClose > lastOpen,  // 阳线
-    isBearCandle: lastClose < lastOpen,  // 阴线
+    isBullCandle: lastClose > lastOpen,
+    isBearCandle: lastClose < lastOpen,
     lastClose, lastOpen
   };
 }
@@ -166,13 +183,11 @@ const asyncPool = async (limit, array, iterFn) => {
     return Promise.all(ret);
 };
 
-// 打分：流动性 + 1H gap收窄幅度 + 15m信号K质量
 function scoreCandidate(k1h, n1h, st, liqScore, signalK, k15) {
   const { gapLast, gapPrev } = st;
   const gapImprove = gapPrev !== 0 ? (gapLast - gapPrev) / Math.abs(gapPrev) : 0;
   const approachScore = Math.min(100, Math.max(0, gapImprove * 100));
 
-  // 15m信号K质量：阳线实体大小
   const body = Math.abs(signalK.lastClose - signalK.lastOpen) / signalK.lastOpen;
   const bodyScore = Math.min(100, body * 1000);
 
@@ -188,7 +203,7 @@ function scoreCandidate(k1h, n1h, st, liqScore, signalK, k15) {
 async function startScan() {
   $('btnScan').disabled = true;
   $('btnScan').innerText = '⏳ 扫描中...';
-  $('statusText').innerText = "获取前200成交额榜单...";
+  $('statusText').innerText = "获取前50成交额榜单...";
   $('progressWrap').style.display = 'block';
   $('progressBar').style.width = '0%';
   $('errorBox').style.display = 'none';
@@ -221,44 +236,50 @@ async function startScan() {
     let done = 0;
     const candidates = [];
 
-    $('statusText').innerText = `前${TOP_N} 1H EMA13/39 即将交叉 + 15m信号K扫描中...`;
+    $('statusText').innerText = `前${TOP_N} 4H发散 + 1H即将交叉 + 15m信号K扫描中...`;
 
     await asyncPool(12, topList, async (base) => {
       const instId = `${base}-USDT-SWAP`;
-      // 并行拉取1H（需要45根以上）和15m（用于信号K）
-      const [kr1h, kr15] = await Promise.all([
+      const [kr4h, kr1h, kr15] = await Promise.all([
+        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=100`),
         fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=100`),
         fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`)
       ]);
       done++;
       $('progressBar').style.width = `${Math.round((done/TOP_N)*100)}%`;
 
-      if (kr1h.err || kr15.err || !kr1h.data || !kr15.data) return;
-      if (kr1h.data.length < 45 || kr15.data.length < 5) return;
+      if (kr4h.err || kr1h.err || kr15.err || !kr4h.data || !kr1h.data || !kr15.data) return;
+      if (kr4h.data.length < 45 || kr1h.data.length < 45 || kr15.data.length < 5) return;
 
+      const k4h = parseK(kr4h.data);
       const k1h = parseK(kr1h.data);
       const k15 = parseK(kr15.data);
       const n1h = k1h.c.length;
       const n15 = k15.c.length;
 
+      // 第一步：4H发散定方向
+      const st4h = calc4hPerfectDiverge(k4h.c);
+      if (!st4h) return;
+
+      // 第二步：1H即将交叉，且方向必须与4H一致
       const st1h = calc1hApproaching(k1h.c);
       if (!st1h) return;
-      if (!st1h.approachingGolden && !st1h.approachingDead) return;
 
+      let dir;
+      if (st4h.dir === 'LONG' && st1h.approachingGolden) {
+        dir = 'LONG';
+      } else if (st4h.dir === 'SHORT' && st1h.approachingDead) {
+        dir = 'SHORT';
+      } else {
+        return; // 方向不一致，跳过
+      }
+
+      // 第三步：15m信号K
       const sigK = calc15mSignalK(k15.c, k15.o);
       if (!sigK) return;
 
-      // 方向匹配：
-      // 1H即将金叉 → 做多 → 需要15m收阳
-      // 1H即将死叉 → 做空 → 需要15m收阴
-      let dir;
-      if (st1h.approachingGolden && sigK.isBullCandle) {
-        dir = 'LONG';
-      } else if (st1h.approachingDead && sigK.isBearCandle) {
-        dir = 'SHORT';
-      } else {
-        return; // 方向不匹配，跳过
-      }
+      if (dir === 'LONG' && !sigK.isBullCandle) return;   // 做多要收阳
+      if (dir === 'SHORT' && !sigK.isBearCandle) return;  // 做空要收阴
 
       const vol = volMap[base] || 0;
       const liqScore = Math.min(100, (vol / maxVol) * 100);
@@ -280,7 +301,6 @@ async function startScan() {
         if (entry - tp < risk * 3) tp = entry - risk * 3;
       }
 
-      const typeLabel = st1h.approachingGolden ? '1H即将金叉' : '1H即将死叉';
       const kLabel = dir === 'LONG' ? '15m收阳' : '15m收阴';
       candidates.push({
         base, dir,
@@ -289,7 +309,7 @@ async function startScan() {
         total: sc.total,
         approachScore: sc.approachScore,
         bodyScore: sc.bodyScore,
-        desc: `${typeLabel}（gap收窄 ${sc.approachScore.toFixed(0)}）+ ${kLabel}（实体 ${sc.bodyScore.toFixed(0)}），信号K进场。`
+        desc: `4H EMA13/39 ${dir === 'LONG' ? '完美向上发散' : '完美向下发散'}；1H ${dir === 'LONG' ? '即将金叉' : '即将死叉'}（gap收窄 ${sc.approachScore.toFixed(0)}）；${kLabel}（实体 ${sc.bodyScore.toFixed(0)}）进场。`
       });
     });
 
@@ -329,7 +349,7 @@ async function startScan() {
     } else {
       $('resultTitle').style.display = 'block';
       $('countBadge').innerText = '共 0 个';
-      $('resultsContainer').innerHTML = `<div style="padding:20px;text-align:center;color:#8b949e;">前200中暂无1H EMA13/39即将交叉 + 15m信号K的币种。</div>`;
+      $('resultsContainer').innerHTML = `<div style="padding:20px;text-align:center;color:#8b949e;">前50中暂无4H发散 + 1H即将交叉 + 15m信号K的币种。</div>`;
     }
 
   } catch (e) {
@@ -339,7 +359,7 @@ async function startScan() {
   }
 
   $('btnScan').disabled = false;
-  $('btnScan').innerText = '🔍 扫描前200币种 (1H即将交叉 + 15m信号K)';
+  $('btnScan').innerText = '🔍 扫描前50币种 (4H发散 + 1H即将交叉 + 15m信号K)';
 }
 
 function toggleAuto() {
