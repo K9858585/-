@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H发散 + 1H即将交叉 + 15m信号K (前200池)</title>
+<title>4H发散 + 1H即将交叉 (前200池)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -50,7 +50,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H发散 + 1H即将交叉 + 15m信号K (前200池)</h2>
+<h2>⚡ 4H发散 + 1H即将交叉 (前200池)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -59,12 +59,12 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (4H发散 + 1H即将交叉 + 15m信号K)</button>
-<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (4H发散 + 1H即将交叉)</button>
+<button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 1H 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
-<div class="section-title" id="resultTitle">🏆 4H发散 + 1H即将交叉 + 15m信号K <span class="count-badge" id="countBadge"></span></div>
+<div class="section-title" id="resultTitle">🏆 4H发散 + 1H即将交叉 <span class="count-badge" id="countBadge"></span></div>
 <div id="resultsContainer"></div>
 
 <script>
@@ -74,7 +74,7 @@ const px=p=>p>=1000?p.toFixed(2):p>=100?p.toFixed(2):p>=1?p.toFixed(4):p.toFixed
 const TOP_N = 200;
 
 let isRunning = false;
-let timer15m = null;
+let timer1h = null;
 
 function calcEMA(closes, period){
   if(closes.length<period) return [];
@@ -129,20 +129,6 @@ function calc1hApproaching(closes) {
   return { approachingGolden, approachingDead, gapLast, gapPrev };
 }
 
-function calc15mSignalK(closes, opens) {
-  if (closes.length < 2) return null;
-  const n = closes.length;
-  const lastClose = closes[n-1];
-  const lastOpen = opens[n-1];
-  if (lastClose === undefined || lastOpen === undefined) return null;
-
-  return {
-    isBullCandle: lastClose > lastOpen,
-    isBearCandle: lastClose < lastOpen,
-    lastClose, lastOpen
-  };
-}
-
 async function fetchOKX(path){
   const targetUrl = 'https://www.okx.com' + path;
   const ctrl = new AbortController();
@@ -182,21 +168,18 @@ const asyncPool = async (limit, array, iterFn) => {
     return Promise.all(ret);
 };
 
-function scoreCandidate(k1h, n1h, st, liqScore, signalK, k15) {
+function scoreCandidate(k1h, n1h, st, liqScore) {
   const { gapLast, gapPrev } = st;
   const gapImprove = gapPrev !== 0 ? (gapLast - gapPrev) / Math.abs(gapPrev) : 0;
   const approachScore = Math.min(100, Math.max(0, gapImprove * 100));
 
-  const body = Math.abs(signalK.lastClose - signalK.lastOpen) / signalK.lastOpen;
-  const bodyScore = Math.min(100, body * 1000);
+  const recentHigh = Math.max(...k1h.h.slice(-50));
+  const recentLow = Math.min(...k1h.l.slice(-50));
+  const pos = recentHigh > recentLow ? (k1h.c[n1h-1] - recentLow) / (recentHigh - recentLow) : 0.5;
 
-  const recentHigh = Math.max(...k15.h.slice(-50));
-  const recentLow = Math.min(...k15.l.slice(-50));
-  const pos = recentHigh > recentLow ? (k15.c[k15.c.length-1] - recentLow) / (recentHigh - recentLow) : 0.5;
-
-  const probScore = Math.min(100, approachScore * 0.4 + bodyScore * 0.3 + pos * 30);
+  const probScore = Math.min(100, approachScore * 0.6 + pos * 40);
   const total = liqScore * 0.35 + probScore * 0.65;
-  return { liqScore, total, pos, approachScore, bodyScore };
+  return { liqScore, total, pos, approachScore };
 }
 
 async function startScan() {
@@ -235,26 +218,23 @@ async function startScan() {
     let done = 0;
     const candidates = [];
 
-    $('statusText').innerText = `前${TOP_N} 4H发散 + 1H即将交叉 + 15m信号K扫描中...`;
+    $('statusText').innerText = `前${TOP_N} 4H发散 + 1H即将交叉扫描中...`;
 
     await asyncPool(12, topList, async (base) => {
       const instId = `${base}-USDT-SWAP`;
-      const [kr4h, kr1h, kr15] = await Promise.all([
+      const [kr4h, kr1h] = await Promise.all([
         fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=100`),
-        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=100`),
-        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=50`)
+        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=1H&limit=100`)
       ]);
       done++;
       $('progressBar').style.width = `${Math.round((done/TOP_N)*100)}%`;
 
-      if (kr4h.err || kr1h.err || kr15.err || !kr4h.data || !kr1h.data || !kr15.data) return;
-      if (kr4h.data.length < 45 || kr1h.data.length < 45 || kr15.data.length < 5) return;
+      if (kr4h.err || kr1h.err || !kr4h.data || !kr1h.data) return;
+      if (kr4h.data.length < 45 || kr1h.data.length < 45) return;
 
       const k4h = parseK(kr4h.data);
       const k1h = parseK(kr1h.data);
-      const k15 = parseK(kr15.data);
       const n1h = k1h.c.length;
-      const n15 = k15.c.length;
 
       const st4h = calc4hPerfectDiverge(k4h.c);
       if (!st4h) return;
@@ -271,41 +251,33 @@ async function startScan() {
         return;
       }
 
-      const sigK = calc15mSignalK(k15.c, k15.o);
-      if (!sigK) return;
-
-      if (dir === 'LONG' && !sigK.isBullCandle) return;
-      if (dir === 'SHORT' && !sigK.isBearCandle) return;
-
       const vol = volMap[base] || 0;
       const liqScore = Math.min(100, (vol / maxVol) * 100);
-      const sc = scoreCandidate(k1h, n1h, st1h, liqScore, sigK, k15);
+      const sc = scoreCandidate(k1h, n1h, st1h, liqScore);
 
-      const entry = k15.c[n15-1];
+      const entry = k1h.c[n1h-1];
       let sl, tp, risk;
       if (dir === 'LONG') {
-        sl = k15.l[n15-1] * 0.998;
+        sl = k1h.l[n1h-1] * 0.998;
         risk = entry - sl;
-        let prevHigh = Math.max(...k15.h.slice(-50, -1));
+        let prevHigh = Math.max(...k1h.h.slice(-50, -1));
         tp = prevHigh;
         if (tp - entry < risk * 3) tp = entry + risk * 3;
       } else {
-        sl = k15.h[n15-1] * 1.002;
+        sl = k1h.h[n1h-1] * 1.002;
         risk = sl - entry;
-        let prevLow = Math.min(...k15.l.slice(-50, -1));
+        let prevLow = Math.min(...k1h.l.slice(-50, -1));
         tp = prevLow;
         if (entry - tp < risk * 3) tp = entry - risk * 3;
       }
 
-      const kLabel = dir === 'LONG' ? '15m收阳' : '15m收阴';
       candidates.push({
         base, dir,
         entry, sl, tp, risk,
         liqScore: sc.liqScore,
         total: sc.total,
         approachScore: sc.approachScore,
-        bodyScore: sc.bodyScore,
-        desc: `4H EMA13/39 ${dir === 'LONG' ? '完美向上发散' : '完美向下发散'}；1H ${dir === 'LONG' ? '即将金叉' : '即将死叉'}（gap收窄 ${sc.approachScore.toFixed(0)}）；${kLabel}（实体 ${sc.bodyScore.toFixed(0)}）进场。`
+        desc: `4H EMA13/39 ${dir === 'LONG' ? '完美向上发散' : '完美向下发散'}；1H ${dir === 'LONG' ? '即将金叉' : '即将死叉'}（gap收窄 ${sc.approachScore.toFixed(0)}），顺势进场。`
       });
     });
 
@@ -328,7 +300,7 @@ async function startScan() {
             </div>
             <div class="coin-score">
               总分 ${c.total.toFixed(0)}<br>
-              <span class="coin-extra">流动性 ${c.liqScore.toFixed(0)} · ${c.dir === 'LONG' ? '15m阳' : '15m阴'}</span>
+              <span class="coin-extra">流动性 ${c.liqScore.toFixed(0)} · 1H ${c.dir === 'LONG' ? '即将金叉' : '即将死叉'}</span>
             </div>
           </div>
           <div class="plan-grid">
@@ -345,7 +317,7 @@ async function startScan() {
     } else {
       $('resultTitle').style.display = 'block';
       $('countBadge').innerText = '共 0 个';
-      $('resultsContainer').innerHTML = `<div style="padding:20px;text-align:center;color:#8b949e;">前200中暂无4H发散 + 1H即将交叉 + 15m信号K的币种。</div>`;
+      $('resultsContainer').innerHTML = `<div style="padding:20px;text-align:center;color:#8b949e;">前200中暂无4H发散 + 1H即将交叉的币种。</div>`;
     }
 
   } catch (e) {
@@ -355,15 +327,15 @@ async function startScan() {
   }
 
   $('btnScan').disabled = false;
-  $('btnScan').innerText = '🔍 扫描前200币种 (4H发散 + 1H即将交叉 + 15m信号K)';
+  $('btnScan').innerText = '🔍 扫描前200币种 (4H发散 + 1H即将交叉)';
 }
 
 function toggleAuto() {
   const btn = $('btnAuto');
   if (isRunning) {
       isRunning = false;
-      clearInterval(timer15m);
-      btn.innerText = '⏱️ 开启 15m 自动巡航';
+      clearInterval(timer1h);
+      btn.innerText = '⏱️ 开启 1H 自动巡航';
       btn.classList.remove('stop');
       $('statusText').innerText = "自动巡航已停止";
       return;
@@ -374,7 +346,7 @@ function toggleAuto() {
   btn.classList.add('stop');
 
   startScan();
-  timer15m = setInterval(() => { startScan(); }, 15 * 60000);
+  timer1h = setInterval(() => { startScan(); }, 60 * 60000);
 }
 
 $('btnScan').onclick = startScan;
