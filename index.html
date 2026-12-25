@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H快线方向 + 15m EMA14/112 马上/刚交叉 (前200池)</title>
+<title>4H EMA14朝向 + 15m EMA14/112 马上/刚交叉</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -50,7 +50,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H快线方向 + 15m EMA14/112 马上/刚交叉</h2>
+<h2>⚡ 4H EMA14朝向 + 15m EMA14/112 马上/刚交叉</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -59,12 +59,12 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 
 <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
 
-<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (4H方向 + 15m交叉)</button>
+<button class="btn" id="btnScan" onclick="startScan()">🔍 扫描前200币种 (4H朝向 + 15m交叉)</button>
 <button class="btn" id="btnAuto" onclick="toggleAuto()" style="margin-top:10px; background:#21262d; color:#fff; border:1px solid #30363d;">⏱️ 开启 15m 自动巡航</button>
 
 <div class="error-box" id="errorBox">⚠️ 网络请求超时，请检查网络或刷新重试！</div>
 
-<div class="section-title" id="resultTitle">🏆 4H快线方向 + 15m EMA14/112 马上/刚交叉 <span class="count-badge" id="countBadge"></span></div>
+<div class="section-title" id="resultTitle">🏆 4H EMA14朝向 + 15m EMA14/112 马上/刚交叉 <span class="count-badge" id="countBadge"></span></div>
 <div id="resultsContainer"></div>
 
 <script>
@@ -89,21 +89,21 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 4H：EMA14 相对 EMA112 的方向（快线在上=多，快线在下=空）
-function calc4hDirection(closes) {
-  if (closes.length < SLOW + 2) return null;
+// 4H：只看 EMA14 单线朝向（当前 > 前一根 → 向上做多；当前 < 前一根 → 向下做空）
+function calc4hEma14Direction(closes) {
+  if (closes.length < FAST + 2) return null;
   const emaFast = calcEMA(closes, FAST);
-  const emaSlow = calcEMA(closes, SLOW);
   const n = closes.length;
-  if (emaFast[n-1] === undefined || emaSlow[n-1] === undefined) return null;
+  if (emaFast[n-1] === undefined || emaFast[n-2] === undefined) return null;
 
-  const gap = emaFast[n-1] - emaSlow[n-1];
-  return { dir: gap > 0 ? 'LONG' : 'SHORT', gap };
+  const cur = emaFast[n-1];
+  const prev = emaFast[n-2];
+  if (cur === prev) return null; // 走平，不参与
+
+  return { dir: cur > prev ? 'LONG' : 'SHORT', cur, prev };
 }
 
 // 15m：EMA14/112 必须“马上交叉（即将触碰）”或“刚刚交叉完”
-// 马上交叉：当前反向，gap 很小（接近0），且正在收窄
-// 刚刚交叉：前一根反向，当前正向（交叉发生在最新一根）
 function calc15mTouchOrJustCross(closes) {
   if (closes.length < SLOW + 3) return null;
   const emaFast = calcEMA(closes, FAST);
@@ -125,22 +125,19 @@ function calc15mTouchOrJustCross(closes) {
   // 刚刚死叉：前一根金叉，当前死叉
   const justDead = (gapPrev > 0) && (gapLast < 0);
 
-  // 马上金叉：当前死叉，gap 连续收窄且已经非常接近0（即将触碰）
-  // 接近程度：|gapLast| 相对最近3根平均|gap|很小，或 |gapLast| < 阈值（用慢线价格的一定比例）
+  // 接近触碰阈值：慢线价格的0.1% 或 最近3根平均|gap|的25%（取大）
   const avgAbsGap = (Math.abs(gapLast) + Math.abs(gapPrev) + Math.abs(gapPrev2)) / 3;
-  const touchThreshold = Math.abs(emaSlow[n-1]) * 0.001; // 慢线的0.1%作为接近阈值
-  const isNearTouch = Math.abs(gapLast) <= Math.max(touchThreshold, avgAbsGap * 0.25);
+  const touchThreshold = Math.max(Math.abs(emaSlow[n-1]) * 0.001, avgAbsGap * 0.25);
+  const isNearTouch = Math.abs(gapLast) <= touchThreshold;
 
+  // 马上金叉：当前死叉，gap连续收窄且接近触碰
   const approachingGolden = isDead && (gapLast > gapPrev) && (gapPrev > gapPrev2) && isNearTouch;
+  // 马上死叉：当前金叉，gap连续收窄且接近触碰
   const approachingDead = isGolden && (gapLast < gapPrev) && (gapPrev < gapPrev2) && isNearTouch;
 
-  // 最终只保留“马上交叉”或“刚刚交叉”
   if (!justGolden && !justDead && !approachingGolden && !approachingDead) return null;
 
-  return {
-    justGolden, justDead, approachingGolden, approachingDead,
-    gapLast, gapPrev, gapPrev2
-  };
+  return { justGolden, justDead, approachingGolden, approachingDead, gapLast, gapPrev, gapPrev2 };
 }
 
 async function fetchOKX(path){
@@ -187,7 +184,7 @@ function scoreCandidate(k15, n15, st, liqScore) {
 
   let freshScore = 0;
   if (justGolden || justDead) freshScore = 45;
-  else freshScore = 25; // 即将触碰
+  else freshScore = 25;
 
   const gapImprove = gapPrev !== 0 ? Math.abs(gapLast - gapPrev) / Math.abs(gapPrev) : 0;
   const strengthScore = Math.min(100, Math.max(0, gapImprove * 100));
@@ -237,33 +234,33 @@ async function startScan() {
     let done = 0;
     const candidates = [];
 
-    $('statusText').innerText = `前${TOP_N} 4H方向 + 15m马上/刚交叉扫描中...`;
+    $('statusText').innerText = `前${TOP_N} 4H EMA14朝向 + 15m马上/刚交叉扫描中...`;
 
     await asyncPool(12, topList, async (base) => {
       const instId = `${base}-USDT-SWAP`;
       const [kr4h, kr15] = await Promise.all([
-        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=200`),
+        fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=4H&limit=50`),
         fetchOKX(`/api/v5/market/candles?instId=${instId}&bar=15m&limit=200`)
       ]);
       done++;
       $('progressBar').style.width = `${Math.round((done/TOP_N)*100)}%`;
 
       if (kr4h.err || kr15.err || !kr4h.data || !kr15.data) return;
-      if (kr4h.data.length < SLOW + 2 || kr15.data.length < SLOW + 3) return;
+      if (kr4h.data.length < FAST + 2 || kr15.data.length < SLOW + 3) return;
 
       const k4h = parseK(kr4h.data);
       const k15 = parseK(kr15.data);
       const n15 = k15.c.length;
 
-      // 第一步：4H快线方向
-      const d4h = calc4hDirection(k4h.c);
+      // 第一步：4H EMA14 单线朝向
+      const d4h = calc4hEma14Direction(k4h.c);
       if (!d4h) return;
 
       // 第二步：15m马上交叉或刚刚交叉
       const st15 = calc15mTouchOrJustCross(k15.c);
       if (!st15) return;
 
-      // 方向必须与4H一致
+      // 方向必须与4H朝向一致
       let dir;
       if (d4h.dir === 'LONG' && (st15.justGolden || st15.approachingGolden)) {
         dir = 'LONG';
@@ -306,7 +303,7 @@ async function startScan() {
         total: sc.total,
         freshScore: sc.freshScore,
         typeLabel,
-        desc: `4H快线${d4h.dir === 'LONG' ? '在上方' : '在下方'}（方向${d4h.dir === 'LONG' ? '多' : '空'}）；15m EMA14/112 ${typeLabel}，信号新鲜度 ${sc.freshScore}，流动性 ${sc.liqScore.toFixed(0)}。`
+        desc: `4H EMA14 单线${d4h.dir === 'LONG' ? '向上' : '向下'}（方向${d4h.dir === 'LONG' ? '多' : '空'}）；15m EMA14/112 ${typeLabel}，信号新鲜度 ${sc.freshScore}，流动性 ${sc.liqScore.toFixed(0)}。`
       });
     });
 
@@ -346,7 +343,7 @@ async function startScan() {
     } else {
       $('resultTitle').style.display = 'block';
       $('countBadge').innerText = '共 0 个';
-      $('resultsContainer').innerHTML = `<div style="padding:20px;text-align:center;color:#8b949e;">前200中暂无4H方向 + 15m马上/刚交叉的币种。</div>`;
+      $('resultsContainer').innerHTML = `<div style="padding:20px;text-align:center;color:#8b949e;">前200中暂无4H EMA14朝向 + 15m马上/刚交叉的币种。</div>`;
     }
 
   } catch (e) {
@@ -356,7 +353,7 @@ async function startScan() {
   }
 
   $('btnScan').disabled = false;
-  $('btnScan').innerText = '🔍 扫描前200币种 (4H方向 + 15m交叉)';
+  $('btnScan').innerText = '🔍 扫描前200币种 (4H朝向 + 15m交叉)';
 }
 
 function toggleAuto() {
