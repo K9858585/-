@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4H EMA14朝向 + 15m EMA14/112 马上/刚交叉</title>
+<title>4H EMA14朝向 + 15m EMA14/112 马上/刚交叉 (修正版)</title>
 <style>
 *{box-sizing:border-box}
 body{background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:14px;max-width:600px;margin:0 auto}
@@ -50,7 +50,7 @@ h2{font-size:18px;margin:0 0 15px;color:#ff9f0a;letter-spacing:.5px;display:flex
 </head>
 <body>
 
-<h2>⚡ 4H EMA14朝向 + 15m EMA14/112 马上/刚交叉</h2>
+<h2>⚡ 4H EMA14朝向 + 15m EMA14/112 马上/刚交叉 (修正版)</h2>
 
 <div class="status-bar">
     <div>当前动作：<span id="statusText">等待启动</span></div>
@@ -89,7 +89,7 @@ function calcEMA(closes, period){
   return new Array(period-1).fill(NaN).concat(ema);
 }
 
-// 4H：只看 EMA14 单线朝向（当前 > 前一根 → 向上做多；当前 < 前一根 → 向下做空）
+// 4H：只看 EMA14 单线朝向
 function calc4hEma14Direction(closes) {
   if (closes.length < FAST + 2) return null;
   const emaFast = calcEMA(closes, FAST);
@@ -98,13 +98,13 @@ function calc4hEma14Direction(closes) {
 
   const cur = emaFast[n-1];
   const prev = emaFast[n-2];
-  if (cur === prev) return null; // 走平，不参与
+  if (cur === prev) return null;
 
   return { dir: cur > prev ? 'LONG' : 'SHORT', cur, prev };
 }
 
-// 15m：EMA14/112 必须“马上交叉（即将触碰）”或“刚刚交叉完”
-function calc15mTouchOrJustCross(closes) {
+// 15m：EMA14/112 修正版 — 严格区分“马上交叉”和“刚交叉”
+function calc15mTouchOrJustCross(closes, opens) {
   if (closes.length < SLOW + 3) return null;
   const emaFast = calcEMA(closes, FAST);
   const emaSlow = calcEMA(closes, SLOW);
@@ -120,20 +120,28 @@ function calc15mTouchOrJustCross(closes) {
   const isDead = gapLast < 0;
   const isGolden = gapLast > 0;
 
-  // 刚刚金叉：前一根死叉，当前金叉
+  // 刚刚金叉：前一根死叉，当前金叉（且两根线确实发生穿越）
   const justGolden = (gapPrev < 0) && (gapLast > 0);
   // 刚刚死叉：前一根金叉，当前死叉
   const justDead = (gapPrev > 0) && (gapLast < 0);
 
-  // 接近触碰阈值：慢线价格的0.1% 或 最近3根平均|gap|的25%（取大）
+  // 触碰阈值：慢线价格的0.1% 或 最近3根平均|gap|的25%（取大）
   const avgAbsGap = (Math.abs(gapLast) + Math.abs(gapPrev) + Math.abs(gapPrev2)) / 3;
   const touchThreshold = Math.max(Math.abs(emaSlow[n-1]) * 0.001, avgAbsGap * 0.25);
   const isNearTouch = Math.abs(gapLast) <= touchThreshold;
 
-  // 马上金叉：当前死叉，gap连续收窄且接近触碰
-  const approachingGolden = isDead && (gapLast > gapPrev) && (gapPrev > gapPrev2) && isNearTouch;
-  // 马上死叉：当前金叉，gap连续收窄且接近触碰
-  const approachingDead = isGolden && (gapLast < gapPrev) && (gapPrev < gapPrev2) && isNearTouch;
+  // 修正关键：
+  // 马上金叉：当前必须死叉（EMA14<EMA112），且 gap 连续收窄（EMA14向上靠近EMA112）
+  //          并且当前K线不能是阴线（避免仍在下跌中被误判）
+  const lastClose = closes[n-1];
+  const lastOpen = opens[n-1];
+  const isBullCandle = lastClose > lastOpen;
+  const isBearCandle = lastClose < lastOpen;
+
+  const approachingGolden = isDead && (gapLast > gapPrev) && (gapPrev > gapPrev2) && isNearTouch && isBullCandle;
+  // 马上死叉：当前必须金叉（EMA14>EMA112），且 gap 连续收窄（EMA14向下靠近EMA112）
+  //          并且当前K线不能是阳线
+  const approachingDead = isGolden && (gapLast < gapPrev) && (gapPrev < gapPrev2) && isNearTouch && isBearCandle;
 
   if (!justGolden && !justDead && !approachingGolden && !approachingDead) return null;
 
@@ -234,7 +242,7 @@ async function startScan() {
     let done = 0;
     const candidates = [];
 
-    $('statusText').innerText = `前${TOP_N} 4H EMA14朝向 + 15m马上/刚交叉扫描中...`;
+    $('statusText').innerText = `前${TOP_N} 4H EMA14朝向 + 15m马上/刚交叉(修正)扫描中...`;
 
     await asyncPool(12, topList, async (base) => {
       const instId = `${base}-USDT-SWAP`;
@@ -252,15 +260,12 @@ async function startScan() {
       const k15 = parseK(kr15.data);
       const n15 = k15.c.length;
 
-      // 第一步：4H EMA14 单线朝向
       const d4h = calc4hEma14Direction(k4h.c);
       if (!d4h) return;
 
-      // 第二步：15m马上交叉或刚刚交叉
-      const st15 = calc15mTouchOrJustCross(k15.c);
+      const st15 = calc15mTouchOrJustCross(k15.c, k15.o);
       if (!st15) return;
 
-      // 方向必须与4H朝向一致
       let dir;
       if (d4h.dir === 'LONG' && (st15.justGolden || st15.approachingGolden)) {
         dir = 'LONG';
